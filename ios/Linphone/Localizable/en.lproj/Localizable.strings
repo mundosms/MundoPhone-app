@@ -583,7 +583,7 @@
 "mundosms_contactos_boton_linea_movil" = "Call with the mobile line";
 "mundosms_contactos_boton_mundophone_esta_vez" = "With MundoPhone this time";
 "mundosms_contactos_ajuste_titulo" = "Call with MundoPhone from Contacts";
-"mundosms_contactos_ajuste_subtitulo" = "For numbers in Contacts to reach MundoPhone, choose it as the calling app in iOS settings. In the EU, with iOS 26, also choose it as the dialing app and numbers that go through the SIM will be placed without asking for confirmation.";
+"mundosms_contactos_ajuste_subtitulo" = "Only works if MundoPhone is your calling app (Settings > Apps > Default Apps > Calling). In the EU, also choose it as the dialing app.";
 "mundosms_contactos_modo_preguntar" = "Ask";
 "mundosms_contactos_modo_siempre" = "Always with MundoPhone";
 "mundosms_contactos_modo_nunca" = "Always with the SIM";
@@ -593,6 +593,10 @@
 "mundosms_contactos_oferta_texto" = "Choose MundoPhone as the calling app in Settings > Apps > Default Apps > Calling. When you tap a number in Contacts you will choose whether the call goes out through the company or through your mobile line.";
 "mundosms_contactos_oferta_abrir" = "Open Settings";
 "mundosms_contactos_oferta_ahora_no" = "Not now";
+"mundosms_contactos_aviso_linea" = "An iPhone setting may be missing";
+"mundosms_contactos_aviso_titulo" = "An iPhone setting may be missing";
+"mundosms_contactos_aviso_texto" = "No call has come from Contacts yet. Choose MundoPhone in Settings > Apps > Default Apps > Calling. This notice goes away the first time you call from Contacts.";
+"mundosms_contactos_aviso_texto_cambio" = "Without that setting, this change does nothing. Choose MundoPhone in Settings > Apps > Default Apps > Calling. This notice goes away the first time you call from Contacts.";
 
 /* MundoPhone: el botón de los diálogos de aviso (p. ej. «Registros enviados») */
 "dialog_understood" = "Understood";

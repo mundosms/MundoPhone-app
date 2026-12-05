@@ -583,16 +583,20 @@
 "mundosms_contactos_boton_linea_movil" = "Llamar con la línea móvil";
 "mundosms_contactos_boton_mundophone_esta_vez" = "Con MundoPhone esta vez";
 "mundosms_contactos_ajuste_titulo" = "Llamar con MundoPhone desde Contactos";
-"mundosms_contactos_ajuste_subtitulo" = "Para que los números de Contactos lleguen a MundoPhone, elígelo como app de llamadas en los ajustes de iOS. En la UE, con iOS 26, elígelo también como app para marcar y los números que van por la SIM saldrán sin pedir confirmación.";
+"mundosms_contactos_ajuste_subtitulo" = "Solo funciona si MundoPhone es tu app de llamadas (Ajustes > Apps > Apps por omisión > Llamadas). En la UE, elígelo también como app para marcar.";
 "mundosms_contactos_modo_preguntar" = "Preguntar";
 "mundosms_contactos_modo_siempre" = "Siempre con MundoPhone";
 "mundosms_contactos_modo_nunca" = "Siempre con la SIM";
 "mundosms_contactos_olvidar" = "Olvidar las elecciones por número (%ld)";
 "mundosms_contactos_elegir_app" = "Elegir MundoPhone como app de llamadas";
 "mundosms_contactos_oferta_titulo" = "Llama con MundoPhone desde Contactos";
-"mundosms_contactos_oferta_texto" = "Elige MundoPhone como app de llamadas en Ajustes > Apps > Apps por defecto > Llamadas. Al tocar un número en Contactos podrás elegir si la llamada sale por la empresa o por tu línea móvil.";
+"mundosms_contactos_oferta_texto" = "Elige MundoPhone como app de llamadas en Ajustes > Apps > Apps por omisión > Llamadas. Al tocar un número en Contactos podrás elegir si la llamada sale por la empresa o por tu línea móvil.";
 "mundosms_contactos_oferta_abrir" = "Abrir Ajustes";
 "mundosms_contactos_oferta_ahora_no" = "Ahora no";
+"mundosms_contactos_aviso_linea" = "Puede faltar un ajuste del iPhone";
+"mundosms_contactos_aviso_titulo" = "Puede faltar un ajuste del iPhone";
+"mundosms_contactos_aviso_texto" = "Aún no ha llegado ninguna llamada desde Contactos. Elige MundoPhone en Ajustes > Apps > Apps por omisión > Llamadas. Este aviso se quita en cuanto llames una vez desde Contactos.";
+"mundosms_contactos_aviso_texto_cambio" = "Sin ese ajuste, este cambio no hará nada. Elige MundoPhone en Ajustes > Apps > Apps por omisión > Llamadas. Este aviso se quita en cuanto llames una vez desde Contactos.";
 
 /* MundoPhone: el botón de los diálogos de aviso (p. ej. «Registros enviados») */
 "dialog_understood" = "Entendido";

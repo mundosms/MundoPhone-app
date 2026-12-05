@@ -189,9 +189,9 @@ struct SettingsFragment: View {
 													.padding(.bottom, -5)
 												
 												Menu {
-													Button("mundosms_contactos_modo_preguntar") { salidaLlamada.cambiarModo(SalidaLlamada.modoPreguntar) }
-													Button("mundosms_contactos_modo_siempre") { salidaLlamada.cambiarModo(SalidaLlamada.modoSiempre) }
-													Button("mundosms_contactos_modo_nunca") { salidaLlamada.cambiarModo(SalidaLlamada.modoNunca) }
+													Button("mundosms_contactos_modo_preguntar") { salidaLlamada.cambiarModo(SalidaLlamada.modoPreguntar, desdeAjustes: true) }
+													Button("mundosms_contactos_modo_siempre") { salidaLlamada.cambiarModo(SalidaLlamada.modoSiempre, desdeAjustes: true) }
+													Button("mundosms_contactos_modo_nunca") { salidaLlamada.cambiarModo(SalidaLlamada.modoNunca, desdeAjustes: true) }
 												} label: {
 													Text(LocalizedStringKey(salidaLlamada.claveTextoModo))
 														.default_text_style(styleSize: 15)
@@ -211,6 +211,27 @@ struct SettingsFragment: View {
 														.inset(by: 0.5)
 														.stroke(Color.gray200, lineWidth: 1)
 												)
+												
+												// Sin ningún número llegado de fuera, el modo seguramente no hace nada: en rojo, y al tocarlo, por qué
+												if salidaLlamada.faltaProbablementeElAjuste {
+													Button {
+														salidaLlamada.abrirAvisoAjuste()
+													} label: {
+														HStack(spacing: 6) {
+															Image("warning-circle")
+																.renderingMode(.template)
+																.resizable()
+																.frame(width: 18, height: 18)
+															// default_text_style_700 fija su gris y taparía el rojo: la fuente a mano
+															Text("mundosms_contactos_aviso_linea")
+																.font(Font.custom("NotoSans-Bold", size: 14))
+																.multilineTextAlignment(.leading)
+															Spacer()
+														}
+														.foregroundStyle(Color.redDanger500)
+													}
+													.padding(.top, 4)
+												}
 												
 												Text("mundosms_contactos_ajuste_subtitulo")
 													.default_text_style(styleSize: 12)

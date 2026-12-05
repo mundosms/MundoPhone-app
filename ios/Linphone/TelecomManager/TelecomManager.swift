@@ -497,26 +497,74 @@ class TelecomManager: ObservableObject {
 				return
 			}
 
-			ContactsManager.shared.getFriendWithAddressInCoreQueue(address: remoteAddress) { friendResult in
-				let username = LinphoneUtils.cleanedSipLocalPart(from: remoteAddress)
-				let senderDisplayNameRaw = remoteAddress.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-				let senderDisplayName = LinphoneUtils.normalizeUserOrPhone(senderDisplayNameRaw)
-				let shouldUseSenderName = CorePreferences.prioridadRemitenteTexto && self.isValidSenderDisplayName(senderDisplayNameRaw)
+			self.nombreDelLlamante(direccion: remoteAddress, completion: completion)
+		}
+	}
 
-				if let addressFriend = friendResult,
-				   let friendName = addressFriend.name?.trimmingCharacters(in: .whitespacesAndNewlines),
-				   !friendName.isEmpty {
-					completion(shouldUseSenderName ? senderDisplayName : LinphoneUtils.normalizeUserOrPhone(friendName))
-					return
-				}
+	/**
+	 * MundoPhone: el push de una llamada ya dice quién llama, pero la pantalla de CallKit se abre en PushIncomingReceived
+	 * con un texto provisional, porque aún no hay INVITE ni dirección. Con «from-uri» y «display-name» del push se pone el
+	 * nombre desde el primer momento, con la misma búsqueda que para el INVITE (contacto, nombre del remitente o número).
+	 * Si el INVITE ya ha llegado, manda el suyo y esto no toca nada. Y si el push es para una cuenta que no se está
+	 * registrando, se dice en el registro: el borde todavía tiene este aparato y la llamada no va a llegar. Cola del Core.
+	 */
+	func onPushNotificationReceived(core: Core, payload: String) {
+		guard let push = MundoPhonePushLlamada.leer(payload) else { return }
+		avisarSiCuentaDesconectada(core: core, push: push)
+		guard TelecomManager.callKitEnabled(core: core),
+			  let desde = push.desde,
+			  core.getCallByCallid(callId: push.callId)?.state == .PushIncomingReceived,
+			  providerDelegate.uuids[push.callId] != nil,
+			  let direccion = try? Factory.Instance.createAddress(addr: desde) else {
+			return
+		}
+		if let nombre = push.nombre {
+			try? direccion.setDisplayname(newValue: nombre)
+		}
+		nombreDelLlamante(direccion: direccion) { nombre in
+			// La búsqueda en contactos puede terminar después del INVITE: entonces ya manda el dato del INVITE
+			guard core.getCallByCallid(callId: push.callId)?.state == .PushIncomingReceived,
+				  let uuid = self.providerDelegate.uuids[push.callId] else {
+				return
+			}
+			Log.info("CallKit: MundoPhone: push call-id [\(push.callId)] shown as [\(nombre)] until its INVITE arrives")
+			self.providerDelegate.updateCall(uuid: uuid, handle: direccion.asStringUriOnly(), hasVideo: false, displayName: nombre)
+		}
+	}
 
-				if self.isValidSenderDisplayName(senderDisplayNameRaw) {
-					completion(senderDisplayName)
-				} else if !username.isEmpty {
-					completion(username)
-				} else {
-					completion(LinphoneUtils.cleanedSipLocalPart(from: remoteAddress))
-				}
+	/// MundoPhone: un push de llamada para una extensión que en esta app no está o tiene la cuenta desconectada solo puede
+	/// venir de un borde que todavía guarda este aparato; la llamada no llegará. Se dice claro en el registro.
+	private func avisarSiCuentaDesconectada(core: Core, push: MundoPhonePushLlamada) {
+		guard let para = push.para else { return }
+		let cuentas = core.accountList.filter { $0.params?.identityAddress?.username?.lowercased() == para }
+		if cuentas.isEmpty {
+			Log.warn("[MundoPhone Push] Call push (call-id [\(push.callId)]) for [\(para)], which is not an account in this app: a border still has this device and the call can't reach it")
+		} else if !cuentas.contains(where: { $0.params?.registerEnabled == true }) {
+			Log.warn("[MundoPhone Push] Call push (call-id [\(push.callId)]) for [\(para)], whose account is disconnected in the app: a border still has this device and the call can't reach it")
+		}
+	}
+
+	/// El nombre que se enseña para quien llama: el del contacto, el que manda el remitente o su número. Cola del Core.
+	private func nombreDelLlamante(direccion remoteAddress: Address, completion: @escaping (String) -> Void) {
+		ContactsManager.shared.getFriendWithAddressInCoreQueue(address: remoteAddress) { friendResult in
+			let username = LinphoneUtils.cleanedSipLocalPart(from: remoteAddress)
+			let senderDisplayNameRaw = remoteAddress.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+			let senderDisplayName = LinphoneUtils.normalizeUserOrPhone(senderDisplayNameRaw)
+			let shouldUseSenderName = CorePreferences.prioridadRemitenteTexto && self.isValidSenderDisplayName(senderDisplayNameRaw)
+
+			if let addressFriend = friendResult,
+			   let friendName = addressFriend.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+			   !friendName.isEmpty {
+				completion(shouldUseSenderName ? senderDisplayName : LinphoneUtils.normalizeUserOrPhone(friendName))
+				return
+			}
+
+			if self.isValidSenderDisplayName(senderDisplayNameRaw) {
+				completion(senderDisplayName)
+			} else if !username.isEmpty {
+				completion(username)
+			} else {
+				completion(LinphoneUtils.cleanedSipLocalPart(from: remoteAddress))
 			}
 		}
 	}
@@ -569,6 +617,8 @@ class TelecomManager: ObservableObject {
 	}
 	
 	func onCallStateChanged(core: Core, call: Call, state cstate: Call.State, message: String) {
+		// MundoPhone: con una llamada, la memoria y la CPU al registro (ver MundoPhoneCierres)
+		MundoPhoneCierres.shared.llamadas(core.callsNb)
 		let callLog = call.callLog
 		let callId = callLog?.callId ?? ""
 		if !callInProgress && participantsInvited {
@@ -725,6 +775,14 @@ class TelecomManager: ObservableObject {
 							self.displayIncomingCall(call: call, handle: addr!.asStringUriOnly(), hasVideo: videoEnabled && videoDir && !isConference, callId: callId, displayName: displayName)
 						}
 					}
+				}
+				// MundoPhone: en iOS el SDK solo puede tener abierto un altavoz; si lo pide otra vez, aborta y se cierra la app. Pasaba
+				// cuando el INVITE llega con otro Call-ID que el push (adoptPushCall): la provisional cuenta como otra llamada, así que
+				// el SDK toca el tono de llamada en espera y, al soltarla, el de fin, y deja el altavoz abierto alrededor de un segundo.
+				// Se suelta aquí, antes de que el SDK prepare el audio de esta llamada. Con CallKit el SDK no toca el timbre, y durante
+				// una conversación los tonos van por el audio de la llamada: no se corta nada.
+				if TelecomManager.callKitEnabled(core: core) {
+					core.stopRinging()
 				}
 			case .StreamsRunning:
 				if TelecomManager.callKitEnabled(core: core) {

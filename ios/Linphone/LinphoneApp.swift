@@ -59,6 +59,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
 	}
 					 
 	func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+		// MundoPhone: por qué se cerró la app la vez anterior (ver MundoPhoneCierres)
+		MundoPhoneCierres.shared.empezar()
 		// Set up notifications
 		UNUserNotificationCenter.current().delegate = self
 		

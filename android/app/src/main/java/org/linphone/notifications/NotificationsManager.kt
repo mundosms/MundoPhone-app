@@ -57,6 +57,7 @@ import org.linphone.core.Account
 import org.linphone.core.Address
 import org.linphone.core.AudioDevice
 import org.linphone.core.Call
+import org.linphone.core.CallLog
 import org.linphone.core.ChatMessage
 import org.linphone.core.ChatMessageListener
 import org.linphone.core.ChatMessageListenerStub
@@ -834,19 +835,60 @@ class NotificationsManager
                 .format(missedCallCount.toString())
             Log.i("$TAG Updating missed calls notification count to $missedCallCount")
         } else {
-            val remoteAddress = call.callLog.remoteAddress
-            val conferenceInfo = call.callLog.conferenceInfo
-            body = if (conferenceInfo != null) {
-                context.getString(R.string.notification_missed_group_call)
-                    .format(conferenceInfo.subject ?: LinphoneUtils.getDisplayName(remoteAddress))
-            } else {
-                val friend: Friend? = coreContext.contactsManager.findContactByAddress(remoteAddress)
-                context.getString(R.string.notification_missed_call)
-                    .format(LinphoneUtils.getCallerDisplayName(remoteAddress, friend)) // MundoPhone (A11)
-            }
+            body = textoDePerdida(call.callLog)
             Log.i("$TAG Creating missed call notification with title [$body]")
         }
+        publicarAvisoDePerdidas(missedCallCount, body)
+    }
 
+    /**
+     * MundoPhone: la notificación de llamadas perdidas, al día después de poner el contador a cero desde el historial.
+     * Si ya no queda ninguna perdida, fuera, y con ella el número del icono de la app: antes se quedaba con su número
+     * aunque las perdidas ya se hubieran visto, y solo se iba tocándola o deslizándola. Si quedan (las de otra cuenta,
+     * viendo el historial solo de «Esta cuenta»), con las que quedan. Solo se toca si sigue puesta: la que el usuario ya
+     * quitó no se vuelve a enseñar.
+     */
+    @WorkerThread
+    fun ajustarAvisoDePerdidas() {
+        val puesta = notificationManager.activeNotifications.any { it.id == MISSED_CALL_ID && it.tag == MISSED_CALL_TAG }
+        if (!puesta) return
+
+        val core = coreContext.core
+        val quedan = core.missedCallsCount
+        if (quedan <= 0) {
+            Log.i("$TAG No missed call left after the reset, removing its notification")
+            cancelNotification(MISSED_CALL_ID, MISSED_CALL_TAG)
+            return
+        }
+        val body = if (quedan > 1) {
+            context.getString(R.string.notification_missed_calls).format(quedan.toString())
+        } else {
+            // La que queda es de una cuenta que no se ha puesto a cero (o del Core, si no casó con ninguna cuenta)
+            val logs = core.accountList.firstOrNull { it.missedCallsCount > 0 }?.callLogs ?: core.callLogs
+            logs.firstOrNull { LinphoneUtils.isCallLogMissed(it) }?.let { textoDePerdida(it) }
+                ?: context.getString(R.string.notification_missed_call_title)
+        }
+        Log.i("$TAG [$quedan] missed call(s) left after the reset, updating their notification")
+        publicarAvisoDePerdidas(quedan, body)
+    }
+
+    // El texto de la notificación de UNA llamada perdida: de quién (o la llamada de grupo)
+    @WorkerThread
+    private fun textoDePerdida(callLog: CallLog): String {
+        val remoteAddress = callLog.remoteAddress
+        val conferenceInfo = callLog.conferenceInfo
+        return if (conferenceInfo != null) {
+            context.getString(R.string.notification_missed_group_call)
+                .format(conferenceInfo.subject ?: LinphoneUtils.getDisplayName(remoteAddress))
+        } else {
+            val friend: Friend? = coreContext.contactsManager.findContactByAddress(remoteAddress)
+            context.getString(R.string.notification_missed_call)
+                .format(LinphoneUtils.getCallerDisplayName(remoteAddress, friend)) // MundoPhone (A11)
+        }
+    }
+
+    @WorkerThread
+    private fun publicarAvisoDePerdidas(missedCallCount: Int, body: String) {
         val pendingIntent = NavDeepLinkBuilder(context)
             .setComponentName(MainActivity::class.java)
             .setGraph(R.navigation.main_nav_graph)

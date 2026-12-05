@@ -245,6 +245,7 @@ class CoreContext: ObservableObject {
 						accountModels.append(AccountModel(account: account, core: self.mCore))
 					}
 					
+					MundoPhoneCierres.shared.coreArrancado()
 					// MundoPhone: orden de códecs y política de medios de Android, una vez por instalación
 					self.mundosmsPoliticaDeMedios(core: core)
 					
@@ -256,11 +257,16 @@ class CoreContext: ObservableObject {
 						SalidaLlamada.shared.lanzarPendiente()
 					}
 				} else {
+					// MundoPhone: con el Core parado ya no hay llamada que vigilar
+					if state == GlobalState.Off { MundoPhoneCierres.shared.llamadas(0) }
 					DispatchQueue.main.async {
 						self.coreIsStarted = state == GlobalState.On
 					}
 				}
 				
+			}, onPushNotificationReceived: { (core: Core, payload: String) in
+				// MundoPhone: quién llama, desde el push y antes del INVITE (TelecomManager.onPushNotificationReceived)
+				TelecomManager.shared.onPushNotificationReceived(core: core, payload: payload)
 			}, onCallStateChanged: { (core: Core, call: Call, cstate: Call.State, message: String) in
 				TelecomManager.shared.onCallStateChanged(core: core, call: call, state: cstate, message: message)
 				
@@ -534,16 +540,20 @@ class CoreContext: ObservableObject {
 			return
 		}
 
-		// Orden de códecs en NUESTRAS ofertas (salientes, re-INVITE, retener/reanudar): Opus, PCMA, PCMU y el resto como
-		// estaba. El de fábrica del SDK pone PCMU antes que PCMA, y Asterisk respeta el orden de la oferta mientras la troncal
-		// del operador va en PCMA: con el orden de fábrica, 10 de 15 puentes transcodificaban ulaw↔alaw (medido por el
+		// Orden de códecs en NUESTRAS ofertas (salientes, re-INVITE, retener/reanudar): Opus, G.722, PCMA, PCMU y el resto
+		// como estaba. El de fábrica del SDK pone PCMU antes que PCMA, y Asterisk respeta el orden de la oferta mientras la
+		// troncal del operador va en PCMA: con el orden de fábrica, 10 de 15 puentes transcodificaban ulaw↔alaw (medido por el
 		// borde). Como en Android. Va antes que el bloque de abajo por una razón del SDK: el setter del orden
 		// (linphone_core_set_audio_payload_types) NO lo escribe en la configuración hasta que se para el Core, y la clave de
 		// «una vez» sí se guarda al segundo; si la app muriera antes, el orden se perdería para siempre. PayloadType.enable()
-		// escribe la lista entera, con su orden (payload-type.cpp, _linphone_core_enable_payload_type): se llama con el
-		// valor que ya tiene.
-		if config.getInt(section: "app", key: "mundosms_codec_order", defaultValue: 0) < 1 {
-			let prioridad = ["opus", "pcma", "pcmu"]
+		// escribe la lista entera, con su orden (payload-type.cpp, _linphone_core_enable_payload_type).
+		// G.722 (desde la versión 2 de la clave): viene en el SDK pero desactivado de fábrica. Se ofrece ya, entre Opus y PCMA,
+		// para que la banda ancha se pueda abrir más adelante desde el borde sin tocar los terminales; hasta entonces el borde
+		// lo quita hacia la centralita y la llamada sigue como ahora. Al subir la versión se vuelve a aplicar una vez, también
+		// a quien ya tenía la anterior; después manda lo que el usuario cambie en ajustes.
+		let versionOrdenCodecs = 2
+		if config.getInt(section: "app", key: "mundosms_codec_order", defaultValue: 0) < versionOrdenCodecs {
+			let prioridad = ["opus", "g722", "pcma", "pcmu"]
 			let actuales = core.audioPayloadTypes
 			var ordenados: [PayloadType] = []
 			for mime in prioridad {
@@ -553,12 +563,15 @@ class CoreContext: ObservableObject {
 			}
 			ordenados += actuales.filter { !prioridad.contains($0.mimeType.lowercased()) }
 			core.audioPayloadTypes = ordenados
-			if let primero = core.audioPayloadTypes.first {
+			if let g722 = core.audioPayloadTypes.first(where: { $0.mimeType.lowercased() == "g722" }) {
+				_ = g722.enable(enabled: true)
+			} else if let primero = core.audioPayloadTypes.first {
 				_ = primero.enable(enabled: primero.enabled())
 			}
-			config.setInt(section: "app", key: "mundosms_codec_order", value: 1)
-			let lista = ordenados.map { $0.mimeType + "/" + String($0.clockRate) }.joined(separator: ", ")
-			Log.warn("MundoPhone codec order applied: \(lista)")
+			config.setInt(section: "app", key: "mundosms_codec_order", value: versionOrdenCodecs)
+			let lista = core.audioPayloadTypes.map { $0.mimeType + "/" + String($0.clockRate) + ($0.enabled() ? "" : " (off)") }
+				.joined(separator: ", ")
+			Log.warn("MundoPhone codec order [\(versionOrdenCodecs)] applied: \(lista)")
 		}
 
 		// El vídeo no se inicia ni se acepta solo (la respuesta sale con m=video puerto 0 y el usuario lo añade con un

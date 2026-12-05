@@ -227,6 +227,7 @@ class HelpViewModel: ObservableObject {
 		let voip = core.accountList.map { ($0.params?.pushNotificationConfig?.voipToken ?? "").isEmpty ? "no" : "yes" }
 		Log.info("\(tag) Background app refresh [\(name(refresh))], low power mode [\(ProcessInfo.processInfo.isLowPowerModeEnabled)], " +
 				 "VoIP push token per account [\(voip.joined(separator: ","))]")
+		MundoPhoneCierres.shared.registrar()
 	}
 
 	private static func microphoneStatus() -> String {

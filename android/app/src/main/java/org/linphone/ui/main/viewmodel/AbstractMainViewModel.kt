@@ -33,6 +33,7 @@ import org.linphone.core.CoreListenerStub
 import org.linphone.core.GlobalState
 import org.linphone.core.tools.Log
 import org.linphone.ui.GenericViewModel
+import org.linphone.ui.main.history.HistorialCuentas
 import org.linphone.ui.main.model.AccountModel
 import org.linphone.utils.Event
 import org.linphone.utils.LinphoneUtils
@@ -331,14 +332,18 @@ open class AbstractMainViewModel
     @UiThread
     fun resetMissedCallsCount() {
         coreContext.postOnCoreThread { core ->
+            // MundoPhone: a cero las perdidas que enseña el historial (HistorialCuentas): las de todas las cuentas, que es
+            // lo normal y siempre con una sola cuenta, o solo las de la cuenta por defecto con «Esta cuenta». Antes, con
+            // varias cuentas solo se ponía a cero la por defecto aunque la lista enseñara todas. Después, la
+            // notificación de perdidas (y el número del icono) se ajusta a lo que quede.
             val account = LinphoneUtils.getDefaultAccount()
-            // Fetch all call logs if only one account to workaround no history issue
-            // TODO FIXME: remove workaround later
-            if (coreContext.core.accountList.size > 1) {
-                account?.resetMissedCallsCount() ?: core.resetMissedCallsCount()
-            } else {
+            val todas = HistorialCuentas.todas(corePreferences.historialTodasLasCuentas, core.accountList.size, account != null)
+            if (todas || account == null) {
                 core.resetMissedCallsCount()
+            } else {
+                account.resetMissedCallsCount()
             }
+            coreContext.notificationsManager.ajustarAvisoDePerdidas()
             updateMissedCallsCount()
         }
     }

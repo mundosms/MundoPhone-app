@@ -96,12 +96,19 @@ class Log: LoggingServiceDelegate {
 			NSLog(log)
 		}
 #if USE_CRASHLYTICS
-		if level >= LogLevel.Warning.rawValue && FirebaseApp.app() != nil {
+		if level >= LogLevel.Warning.rawValue && FirebaseApp.app() != nil && Log.vaACrashlytics(message) {
 			Crashlytics.crashlytics().log(log)
 		}
 #endif
 	}
 		
+	/// MundoPhone: lo que NO sube a Crashlytics aunque sea aviso o error. Las líneas [vCard] del SDK llevan el nombre del
+	/// contacto y la ruta de su foto (que también lleva el nombre): en los cierres de noviembre eran 717 de 751 líneas, una
+	/// por contacto («Couldn't add PHOTO value»). No ayudan a entender un cierre y son datos de la agenda del cliente.
+	static func vaACrashlytics(_ message: String) -> Bool {
+		return !message.contains("[vCard]")
+	}
+
 	func onLogMessageWritten(logService: LoggingService, domain: String, level: LogLevel, message: String) {
 		output(message, level.rawValue, domain)
 	}

@@ -57,6 +57,6 @@ Requirements: Xcode 26 or newer. The deployment target is iOS 15.
 - Linphone and its SDK are © Belledonne Communications. Some SDK components are licensed under the GNU Affero General
   Public License version 3. Third-party components keep their own licenses, listed in the corresponding directories.
 - This is a modified version of Linphone. The modifications were made by Comunicaciones Electrónicas Mundo SMS, S.L.
-  (MundoSMS) and are marked in the source code with comments starting with `MundoPhone`. Last modified: November 2026.
+  (MundoSMS) and are marked in the source code with comments starting with `MundoPhone`. Last modified: December 2026.
 - Linphone is a trademark of Belledonne Communications. MundoPhone is not affiliated with or endorsed by Belledonne
   Communications.

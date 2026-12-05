@@ -47,6 +47,10 @@ object MundoPhoneMigrations {
     // El servidor de push de antes (removeOldPushServerAuthInfosOnce)
     private const val OLD_PUSH_HOST = "pushserver02.mundosms.es"
 
+    // Versión del orden de códecs (applyCodecOrderOnce, [app] mundosms_codec_order). 1: Opus, PCMA, PCMU; 2: con G.722
+    // entre Opus y PCMA. La misma en iOS (CoreContext.mundosmsPoliticaDeMedios).
+    private const val CODEC_ORDER_VERSION = 2
+
     /**
      * La serie 22 guarda en [app] config_version su versionCode, por debajo de 600000: upstream creería que viene de la
      * 5.x y correría SOLO configurationMigration5To6 (su cadena es if/else if), que vuelve a aceptar el vídeo solo. La
@@ -249,23 +253,33 @@ object MundoPhoneMigrations {
     }
 
     /**
-     * Orden de códecs en NUESTRAS ofertas (salientes, re-INVITE de vídeo, retener/reanudar): Opus, PCMA, PCMU y el
-     * resto como estaba. El de fábrica del SDK pone PCMU antes que PCMA, y Asterisk respeta el orden de la oferta
+     * Orden de códecs en NUESTRAS ofertas (salientes, re-INVITE de vídeo, retener/reanudar): Opus, G.722, PCMA, PCMU y
+     * el resto como estaba. El de fábrica del SDK pone PCMU antes que PCMA, y Asterisk respeta el orden de la oferta
      * mientras la troncal del operador va en PCMA: en una medida en el borde, 10 de 15 puentes transcodificaban
      * ulaw↔alaw, y un re-INVITE de la app pasaba la llamada de PCMA a PCMU con reinicio del flujo (registros del
-     * 21/10). Una vez por instalación: después el usuario puede reordenar en ajustes.
+     * 21/10).
+     * G.722 (desde la versión 2 de la clave): viene en el SDK pero desactivado de fábrica. Se ofrece ya, entre Opus y
+     * PCMA, para que la banda ancha se pueda abrir más adelante desde el borde sin tocar los terminales; hasta entonces
+     * el borde lo quita hacia la centralita y la llamada sigue como ahora.
+     * Una vez por instalación y por versión de la clave: después el usuario puede reordenar en ajustes. Al subir la
+     * versión se vuelve a aplicar una vez, también a quien ya tenía la anterior.
      */
     @WorkerThread
     private fun applyCodecOrderOnce(core: Core) {
-        if (core.config.getInt("app", "mundosms_codec_order", 0) >= 1) return
+        if (core.config.getInt("app", "mundosms_codec_order", 0) >= CODEC_ORDER_VERSION) return
 
-        val prioridad = listOf("opus", "PCMA", "PCMU")
+        val prioridad = listOf("opus", "G722", "PCMA", "PCMU")
         val actuales = core.audioPayloadTypes.toList()
         val ordenados = prioridad.mapNotNull { m -> actuales.firstOrNull { it.mimeType.equals(m, true) } } +
             actuales.filter { pt -> prioridad.none { it.equals(pt.mimeType, true) } }
         core.setAudioPayloadTypes(ordenados.toTypedArray())
-        core.config.setInt("app", "mundosms_codec_order", 1)
-        Log.w("$TAG Codec order applied: ${ordenados.joinToString { "${it.mimeType}/${it.clockRate}" }}")
+        // Después del orden: enable() guarda en la configuración la lista entera, con el orden de arriba
+        ordenados.firstOrNull { it.mimeType.equals("G722", true) }?.enable(true)
+        core.config.setInt("app", "mundosms_codec_order", CODEC_ORDER_VERSION)
+        Log.w(
+            "$TAG Codec order [$CODEC_ORDER_VERSION] applied: " +
+                ordenados.joinToString { "${it.mimeType}/${it.clockRate}${if (it.enabled()) "" else " (off)"}" }
+        )
     }
 
     /** Sin IPv6: push.mundosms.es solo tiene IPv4, y con IPv6 belle-sip espera el AAAA en cada arranque en frío por push. */

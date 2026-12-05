@@ -20,7 +20,8 @@
 import SwiftUI
 
 /// MundoPhone: lo que enseña SalidaLlamada encima de cualquier pantalla: la pregunta «MundoPhone o SIM» (con
-/// «Recordar»), el número que sale por la SIM y espera el toque, y el ofrecimiento de ser la app de llamadas.
+/// «Recordar»), el número que sale por la SIM y espera el toque, el ofrecimiento de ser la app de llamadas y el aviso de
+/// que seguramente no lo es.
 struct SalidaLlamadaCapa: View {
 	@ObservedObject var salida = SalidaLlamada.shared
 
@@ -42,6 +43,17 @@ struct SalidaLlamadaCapa: View {
 					actionFirstButton: { salida.cerrarOferta(abrirAjustes: false) },
 					titleSecondButton: Text("mundosms_contactos_oferta_abrir"),
 					actionSecondButton: { salida.cerrarOferta(abrirAjustes: true) }
+				)
+				.background(.black.opacity(0.65))
+			} else if salida.mostrarAvisoAjuste {
+				PopupView(
+					isShowPopup: .constant(true),
+					title: Text("mundosms_contactos_aviso_titulo"),
+					content: Text(salida.avisoPorCambio ? "mundosms_contactos_aviso_texto_cambio" : "mundosms_contactos_aviso_texto"),
+					titleFirstButton: Text("mundosms_contactos_oferta_ahora_no"),
+					actionFirstButton: { salida.cerrarAvisoAjuste(abrirAjustes: false) },
+					titleSecondButton: Text("mundosms_contactos_oferta_abrir"),
+					actionSecondButton: { salida.cerrarAvisoAjuste(abrirAjustes: true) }
 				)
 				.background(.black.opacity(0.65))
 			}

@@ -60,6 +60,7 @@ final class SalidaLlamada: ObservableObject {
 	private static let claveModo = "mundosms_contactos_modo"
 	private static let claveNumeros = "mundosms_contactos_numeros"
 	private static let claveOferta = "mundosms_contactos_oferta_vista"
+	private static let claveLlegada = "mundosms_contactos_ultima_llegada"
 	private static let tag = "[MundoPhone SalidaLlamada]"
 
 	struct Peticion: Identifiable, Equatable {
@@ -74,6 +75,13 @@ final class SalidaLlamada: ObservableObject {
 
 	@Published var peticion: Peticion?
 	@Published var mostrarOferta = false
+	/// El aviso «Puede faltar un ajuste del iPhone» (al tocar la línea roja de Ajustes o al cambiar el modo)
+	@Published var mostrarAvisoAjuste = false
+	@Published private(set) var avisoPorCambio = false
+	/// Cuándo llegó el último número de fuera de la app (de Contactos o de un enlace `tel:`). No hay API para saber si
+	/// MundoPhone es la app de llamadas (en el SDK de iOS 26.5, `UIApplication.isDefault` solo tiene navegadores): que
+	/// haya llegado alguno es la única prueba. Nil = nunca, y entonces el modo seguramente no hace nada.
+	@Published private(set) var ultimaLlegada: Date?
 	@Published private(set) var modo: String
 	@Published private(set) var numeroDeElecciones: Int
 
@@ -91,6 +99,14 @@ final class SalidaLlamada: ObservableObject {
 		let guardado = defaults.string(forKey: SalidaLlamada.claveModo) ?? ""
 		modo = [SalidaLlamada.modoSiempre, SalidaLlamada.modoNunca].contains(guardado) ? guardado : SalidaLlamada.modoPreguntar
 		numeroDeElecciones = SalidaNumeros.leerReglas(defaults.string(forKey: SalidaLlamada.claveNumeros) ?? "").count
+		let llegada = defaults.double(forKey: SalidaLlamada.claveLlegada)
+		ultimaLlegada = llegada > 0 ? Date(timeIntervalSince1970: llegada) : nil
+	}
+
+	/// Con «Preguntar» o «Siempre con MundoPhone» y sin ningún número llegado de fuera, lo más probable es que MundoPhone
+	/// no sea la app de llamadas y el modo no haga nada. Con «Siempre con la SIM» da igual: sin el ajuste ya sale por la SIM.
+	var faltaProbablementeElAjuste: Bool {
+		ultimaLlegada == nil && modo != SalidaLlamada.modoNunca
 	}
 
 	// MARK: - Entradas
@@ -175,6 +191,12 @@ final class SalidaLlamada: ObservableObject {
 			llamarConMundoPhone(limpio, origen: origen)
 			return
 		}
+		// Un número de Contactos, de Siri o de un enlace tel: solo llega si MundoPhone es la app de llamadas. No cuentan
+		// las direcciones SIP (son llamadas de MundoPhone en Recientes, que vuelven aunque no lo sea) ni callto:, que lo
+		// puede abrir cualquier app.
+		if origen != "callto" {
+			apuntarLlegada(origen: origen)
+		}
 		if SalidaNumeros.esCodigoOperadora(limpio) || SalidaNumeros.marcable(limpio) == nil {
 			Log.info("\(SalidaLlamada.tag) [\(SalidaNumeros.ocultar(limpio))] operator code or not a plain number: SIM")
 			simSinPreguntar(limpio, conMundoPhone: false)
@@ -231,10 +253,37 @@ final class SalidaLlamada: ObservableObject {
 
 	// MARK: - Ajustes
 
-	func cambiarModo(_ nuevo: String) {
+	/// desdeAjustes: lo ha elegido el usuario en Ajustes; si el modo no va a hacer nada sin el ajuste de iOS, se le avisa
+	func cambiarModo(_ nuevo: String, desdeAjustes: Bool = false) {
 		modo = nuevo
 		UserDefaults.standard.set(nuevo, forKey: SalidaLlamada.claveModo)
-		Log.info("\(SalidaLlamada.tag) Mode saved: [\(nuevo)]")
+		Log.info("\(SalidaLlamada.tag) Mode saved: [\(nuevo)], number from outside the app [\(ultimaLlegada == nil ? "never" : "yes")]")
+		if desdeAjustes && faltaProbablementeElAjuste {
+			abrirAvisoAjuste(porCambio: true)
+		}
+	}
+
+	func abrirAvisoAjuste(porCambio: Bool = false) {
+		avisoPorCambio = porCambio
+		mostrarAvisoAjuste = true
+		Log.info("\(SalidaLlamada.tag) Calling app setting probably missing: notice shown [\(porCambio ? "mode changed" : "tapped")]")
+	}
+
+	func cerrarAvisoAjuste(abrirAjustes: Bool) {
+		mostrarAvisoAjuste = false
+		Log.info("\(SalidaLlamada.tag) Calling app setting notice: [\(abrirAjustes ? "open settings" : "not now")]")
+		if abrirAjustes {
+			SalidaLlamada.abrirAjustesDeAppsPorDefecto()
+		}
+	}
+
+	private func apuntarLlegada(origen: String) {
+		let primera = ultimaLlegada == nil
+		ultimaLlegada = Date()
+		UserDefaults.standard.set(ultimaLlegada!.timeIntervalSince1970, forKey: SalidaLlamada.claveLlegada)
+		if primera {
+			Log.info("\(SalidaLlamada.tag) First number from outside the app [\(origen)]: MundoPhone is the calling app")
+		}
 	}
 
 	/// La clave de texto del modo, para el ajuste
