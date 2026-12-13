@@ -296,7 +296,8 @@ class HelpViewModel
                 "?d=" + queryValue(text) +
                 "&c=" + queryValue(contact) +
                 "&a=" + queryValue(accounts) +
-                "&v=" + queryValue(BuildConfig.VERSION_NAME) +
+                // Con el número de compilación, «X.Y.Z (código)»: dos compilaciones de la misma versión pueden ser distintas
+                "&v=" + queryValue("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") +
                 "&m=" + queryValue(device)
             Log.i("$TAG Uploading debug logs to support server${if (callHeader != null) " (about a call)" else ""}")
             if (SupportLogsUpload.upload(core, url)) {

@@ -1,7 +1,7 @@
 # linphone-sdk with MundoSMS patches
 
 The app is built against a linphone-sdk **compiled from source with MundoSMS patches**, not against Belledonne's prebuilt
-AAR. The version is the one in `gradle/libs.versions.toml` (`linphone = "5.5.38-mundosms.2"`). That Maven coordinate does
+AAR. The version is the one in `gradle/libs.versions.toml` (`linphone = "5.5.38-mundosms.3"`). That Maven coordinate does
 not exist in Belledonne's repository, so the two can never be mixed up.
 
 | File | What it is |

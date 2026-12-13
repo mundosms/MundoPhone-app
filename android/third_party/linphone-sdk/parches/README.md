@@ -177,6 +177,21 @@ echo canceller of the old session is released (this patch) and finally the strea
   foreground push service`. Test: phone idle for a long time (or `adb shell dumpsys deviceidle force-idle`), call hung up
   by the caller after 5 s: the app stops ringing.
 
+## 0014 — belle-sip: on TCP/TLS, the response goes back over the connection the request came in on
+
+- **Bug:** belle-sip routes a response from the top Via of the request (`received`, then `rport` or the sent-by port), not
+  from the connection it arrived on. `fix_incoming_via()` (`channel.c`) only fills `rport` when the Via already has it.
+  So a request received over our TCP connection to the proxy's port 6060, but carrying `Via: …:5060` without `rport`,
+  made the app open a NEW connection to port 5060 to answer, and sometimes the response was never written. RFC 3261
+  §18.2.2 requires reliable transports to answer over the existing connection while it is open.
+- **Effect:** re-INVITE and BYE after an attended transfer left unanswered (408 after 30 s, one-way audio); about 12 % of
+  in-dialog requests sent that way.
+- **Fix:** on a reliable channel, when the Via has no `rport` and the source port of the connection differs from the
+  sent-by port, `rport` is set to the source port, so the response leaves over the same connection. UDP is unchanged.
+- **Check:** `Via sent-by port … differs from the connection's …: answering over the same connection (MundoSMS patch)`.
+  Test: requests sent over the app's connection with a Via pointing to another port get their response over that same
+  connection, and the app opens no new connection.
+
 ## Test only — jitter buffer residence trace (`banco-ortp-traza-colchon.patch`)
 
 With `MS_JB_TRACE` in the environment, ortp logs every second the average and maximum time packets spend in the jitter

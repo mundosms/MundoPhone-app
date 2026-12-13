@@ -31,7 +31,7 @@ coil = "3.4.0"
 dotsIndicator = "5.1.0"
 photoview = "2.3.0"
 openidAppauth = "0.11.1"
-linphone = "5.5.38-mundosms.2"
+linphone = "5.5.38-mundosms.3"
 # MundoPhone: actualización integrada de Google Play (ui/main/AppUpdateChecker)
 playAppUpdate = "2.1.0"
 # MundoPhone: lector de QR desde la galería (D9)

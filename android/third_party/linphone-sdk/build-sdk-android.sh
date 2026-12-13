@@ -22,6 +22,9 @@ CPUS=${SDK_CPUS:-8}
 # Versión que publica el SDK (coordenada maven y linphone_sdk_version). Vacía = la de git (la oficial, p. ej. 5.5.35);
 # para un SDK con parches, una propia (p. ej. 5.5.35-mundosms.1) para que nunca se confunda con el AAR de Belledonne.
 VERSION_OPT=${SDK_VERSION:+-DLINPHONESDK_VERSION=$SDK_VERSION}
+# Opciones extra de docker run para acotar la compilación en una máquina compartida (p. ej. "--cpuset-cpus 12-15
+# --memory 8g --memory-swap 8g --pids-limit 4096"). Sin comillas al usarla: se parte en palabras a propósito.
+DOCKER_OPTS=${SDK_DOCKER_OPTS:-}
 
 libre_gb=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
 if [ "$libre_gb" -lt 60 ]; then
@@ -35,12 +38,13 @@ echo "Fuentes $SRC ($(git -C "$SRC" describe --tags --always)), salida $OUT, arc
 inicio=$(date +%s)
 
 set +e
-nice -n 19 docker run --rm --cpus "$CPUS" -v "$SRC:/src" -v "$OUT:/build" -v "$CCACHE:/ccache" -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=8G \
+# shellcheck disable=SC2086
+nice -n 19 docker run --rm --cpus "$CPUS" $DOCKER_OPTS -v "$SRC:/src" -v "$OUT:/build" -v "$CCACHE:/ccache" -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=8G \
   -w /src "$IMG" bash -c '
     git config --global --add safe.directory "*"
     cmake --preset=android-sdk -B /build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
       -DLINPHONESDK_ANDROID_ARCHS="'"$ARCHS"'" '"$VERSION_OPT"' &&
-    cmake --build /build --parallel '"$CPUS"'
+    nice -n 19 cmake --build /build --parallel '"$CPUS"'
     r=$?
     chown -R '"$(id -u):$(id -g)"' /build /ccache
     exit $r'
