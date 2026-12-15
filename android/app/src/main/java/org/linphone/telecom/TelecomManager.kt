@@ -26,6 +26,7 @@ import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallException
 import androidx.core.telecom.CallsManager
 import android.os.Build
+import androidx.annotation.UiThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,10 +41,11 @@ import org.linphone.core.MundoPhoneTiempos
 import org.linphone.core.tools.Log
 import org.linphone.utils.LinphoneUtils
 import androidx.core.net.toUri
+import androidx.core.text.isDigitsOnly
 import org.linphone.compatibility.Compatibility
 
 class TelecomManager
-    @WorkerThread
+    @UiThread
     constructor(context: Context) {
     companion object {
         private const val TAG = "[Telecom Manager]"
@@ -72,14 +74,18 @@ class TelecomManager
                 // ms en un POCO en frío) y la información de conferencias. Con descolgado automático inmediato, como
                 // siempre: no dar de alta en Telecom una llamada ya contestada.
                 coreContext.postOnCoreThread {
-                    if (LinphoneUtils.isCallIncoming(call.state)) {
+                    if (!isEnabled) {
+                        Log.i("$TAG Telecom Manager is disabled, not adding the call to it")
+                    } else if (LinphoneUtils.isCallIncoming(call.state)) {
                         onCallCreated(call)
                     } else {
                         Log.w("$TAG Call isn't incoming anymore [${call.state}], not adding it to Telecom")
                     }
                 }
             } else if (state == Call.State.IncomingReceived || state == Call.State.OutgoingProgress) {
-                onCallCreated(call)
+                if (isEnabled) {
+                    onCallCreated(call)
+                }
             }
         }
 
@@ -91,6 +97,8 @@ class TelecomManager
 
     private val hasTelecomFeature = Compatibility.hasTelecomManagerFeature(context)
 
+    private var isEnabled = true
+
     private var currentlyFollowedCalls: Int = 0
 
     /** MundoPhone: lo llama LinphoneApplication justo después de arrancar el hilo del Core (antes, en el init). */
@@ -100,12 +108,20 @@ class TelecomManager
             "$TAG Feature is [${if (hasTelecomFeature) "available" else "not available"}]"
         )
         if (hasTelecomFeature) {
-            try {
-                callsManager.registerAppWithTelecom(CallsManager.CAPABILITY_SUPPORTS_VIDEO_CALLING)
-                Log.i("$TAG App has been registered with Telecom")
-            } catch (e: Exception) {
-                Log.e("$TAG Can't init TelecomManager: $e")
+            isEnabled = corePreferences.useTelecomManager
+            if (isEnabled) {
+                try {
+                    callsManager.registerAppWithTelecom(CallsManager.CAPABILITY_SUPPORTS_VIDEO_CALLING)
+                    Log.i("$TAG App has been registered")
+                } catch (e: Exception) {
+                    Log.e("$TAG Can't init TelecomManager: $e")
+                    isEnabled = false
+                }
+            } else {
+                Log.w("$TAG TelecomManager has been disabled by user")
             }
+        } else {
+            isEnabled = false
         }
     }
 
@@ -125,6 +141,12 @@ class TelecomManager
         return callbacks.changeEndpointBeforeCore(type, apply)
     }
 
+    /** MundoPhone: una salida aplicada directamente en el SDK sustituye a la que se esperaba de Telecom */
+    @WorkerThread
+    fun dropPendingEndpoint(call: Call, reason: String) {
+        map[call.callLog.callId.orEmpty()]?.dropPendingEndpoint(reason)
+    }
+
     private fun answeredRightAway() = corePreferences.autoAnswerEnabled && corePreferences.autoAnswerDelay == 0
 
     @WorkerThread
@@ -132,7 +154,7 @@ class TelecomManager
         Log.i("$TAG Call to [${call.remoteAddress.asStringUriOnly()}] created in state [${call.state}]")
 
         val address = call.callLog.remoteAddress
-        val uri = address.asStringUriOnly().toUri()
+        var uri = address.asStringUriOnly().toUri()
 
         val direction = if (call.dir == Call.Dir.Outgoing) {
             CallAttributesCompat.DIRECTION_OUTGOING
@@ -147,7 +169,26 @@ class TelecomManager
             conferenceInfo?.subject ?: call.conference?.subject ?: LinphoneUtils.getDisplayName(address)
         } else {
             val friend = coreContext.contactsManager.findContactByAddress(address)
-            friend?.name ?: LinphoneUtils.getDisplayName(address)
+            if (friend != null) {
+                // Try to use phone number as tel: URI instead of using full sip: URI
+                // to improve display & contact matching on connected devices such as watches
+                val username = address.username
+                if (!username.isNullOrEmpty() && (username.startsWith("+") || username.isDigitsOnly())) {
+                    Log.i("$TAG Using [tel:$username] URI instead of [$uri] in CallAttributes")
+                    uri = "tel:$username".toUri()
+                } else {
+                    val phoneNumber = LinphoneUtils.getPhoneNumberLinkedToSipAddressByPresence(friend, address)
+                    if (!phoneNumber.isNullOrEmpty()) {
+                        val normalized = LinphoneUtils.getDefaultAccount()?.normalizePhoneNumber(phoneNumber) ?: phoneNumber
+                        Log.i("$TAG Using [tel:$normalized] (from presence) URI instead of [$uri] in CallAttributes")
+                        uri = "tel:$normalized".toUri()
+                    }
+                }
+
+                friend.name.orEmpty().ifEmpty { LinphoneUtils.getDisplayName(address) }
+            } else {
+                LinphoneUtils.getDisplayName(address)
+            }
         }
 
         // MundoPhone: de vídeo solo la saliente que el usuario hace con vídeo; el resto, de audio. Upstream la da de
@@ -248,7 +289,7 @@ class TelecomManager
     @WorkerThread
     fun onCoreStarted(core: Core) {
         Log.i("$TAG Core has been started")
-        if (hasTelecomFeature) {
+        if (hasTelecomFeature && isEnabled) {
             core.addListener(coreListener)
         } else {
             Log.w(
@@ -261,8 +302,26 @@ class TelecomManager
     @WorkerThread
     fun onCoreStopped(core: Core) {
         Log.i("$TAG Core is being stopped")
-        if (hasTelecomFeature) {
-            core.removeListener(coreListener)
+        if (isEnabled && hasTelecomFeature) {
+            coreContext.core.removeListener(coreListener)
+        }
+    }
+
+    @WorkerThread
+    fun enable() {
+        if (!isEnabled && hasTelecomFeature) {
+            Log.i("$TAG Feature is available but wasn't enabled yet, doing it now")
+            isEnabled = true
+            coreContext.core.addListener(coreListener)
+        }
+    }
+
+    @WorkerThread
+    fun disable() {
+        if (isEnabled && hasTelecomFeature) {
+            Log.w("$TAG Feature is available but is being disabled by user")
+            isEnabled = false
+            coreContext.core.removeListener(coreListener)
         }
     }
 }

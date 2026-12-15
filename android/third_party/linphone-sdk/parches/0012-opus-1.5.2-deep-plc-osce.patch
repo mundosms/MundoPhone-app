@@ -1,15 +1,17 @@
 diff --git a/cmake/ExternalDependencies.cmake b/cmake/ExternalDependencies.cmake
-index 56ec7b1..65359e3 100755
+index 56ec7b1..55eef95 100755
 --- a/cmake/ExternalDependencies.cmake
 +++ b/cmake/ExternalDependencies.cmake
-@@ -1367,9 +1367,24 @@ if(BUILD_OPUS)
+@@ -1367,9 +1367,26 @@ if(BUILD_OPUS)
  		else()
  			set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -w")
  		endif()
 -		if(ANDROID OR IOS OR UWP)
-+		# MundoSMS: libopus 1.5.2 en coma flotante también en Android, con Deep PLC y OSCE (sin DRED). Solo actúan si
-+		# msopus sube la complejidad del DECODIFICADOR (>=5 Deep PLC, >=6 LACE, >=7 NoLACE).
-+		if(IOS OR UWP)
++		# MundoSMS: libopus 1.5.2 en coma flotante también en Android y en iOS, con Deep PLC y OSCE (sin DRED). Solo actúan
++		# si msopus sube la complejidad del DECODIFICADOR (>=5 Deep PLC, >=6 LACE, >=7 NoLACE).
++		# iOS ya no va en coma fija: con FIXED_POINT y PRESUME_NEON (que el CMake de opus fija en iOS) pitch_arm.h llama a
++		# celt_pitch_xcorr_neon, que solo existe en ensamblador de armv7, y en arm64 el enlace falla. Los arm64 tienen FPU.
++		if(UWP)
  			set(OPUS_FIXED_POINT ON)
  		endif()
 +		if(NOT OPUS_FIXED_POINT)

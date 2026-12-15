@@ -391,7 +391,7 @@ class MainActivity : GenericActivity() {
         }
 
         sharedViewModel.textToShareFromIntent.observe(this) { text ->
-            if (!text.isEmpty()) {
+            if (text.isNotEmpty()) {
                 viewModel.addTextPendingSharing()
             } else {
                 viewModel.filesOrTextPendingSharingListCleared()
@@ -525,15 +525,6 @@ class MainActivity : GenericActivity() {
                 coreContext.postOnMainThread {
                     try {
                         startActivity(Intent(this, WelcomeActivity::class.java))
-                    } catch (ise: IllegalStateException) {
-                        Log.e("$TAG Can't start activity: $ise")
-                    }
-                }
-            } else if (core.accountList.isEmpty()) {
-                Log.w("$TAG No account found, showing Assistant activity")
-                coreContext.postOnMainThread {
-                    try {
-                        startActivity(Intent(this, AssistantActivity::class.java))
                     } catch (ise: IllegalStateException) {
                         Log.e("$TAG Can't start activity: $ise")
                     }
@@ -714,6 +705,19 @@ class MainActivity : GenericActivity() {
             val hace = SystemClock.elapsedRealtime() - guiaXiaomiAbrioAjustesEn
             guiaXiaomiAbrioAjustesEn = 0L
             if (hace < 10 * 60 * 1000L) showBackgroundGuide(xiaomi = true, continuar = true)
+        }
+
+        coreContext.postOnCoreThread { core ->
+            if (core.accountList.isEmpty()) {
+                Log.w("$TAG No account found, showing Assistant activity")
+                coreContext.postOnMainThread {
+                    try {
+                        startActivity(Intent(this, AssistantActivity::class.java))
+                    } catch (ise: IllegalStateException) {
+                        Log.e("$TAG Can't start activity: $ise")
+                    }
+                }
+            }
         }
 
         viewModel.enableAccountMonitoring(true)
@@ -1085,44 +1089,40 @@ class MainActivity : GenericActivity() {
     }
 
     private fun handleMainIntent(intent: Intent) {
-        coreContext.postOnCoreThread { core ->
-            if (intent.hasExtra(ARGUMENTS_CHAT)) {
-                Log.i("$TAG Intent has [Chat] extra")
-                coreContext.postOnMainThread {
-                    try {
-                        Log.i("$TAG Trying to go to Conversations fragment")
-                        val args = intent.extras
-                        val conversationId = args?.getString(ARGUMENTS_CONVERSATION_ID, "")
-                        if (conversationId.isNullOrEmpty()) {
-                            Log.w("$TAG Found [Chat] extra but no conversation ID!")
-                        } else {
-                            Log.i("$TAG Found [Chat] extra with conversation ID [$conversationId]")
-                            sharedViewModel.showConversationEvent.value = Event(conversationId)
-                        }
-                        args?.clear()
-
-                        if (findNavController().currentDestination?.id == R.id.conversationsListFragment) {
-                            Log.w(
-                                "$TAG Current destination is already conversations list, skipping navigation"
-                            )
-                        } else {
-                            val navOptionsBuilder = NavOptions.Builder()
-                            navOptionsBuilder.setPopUpTo(
-                                findNavController().currentDestination?.id ?: R.id.historyListFragment,
-                                true
-                            )
-                            navOptionsBuilder.setLaunchSingleTop(true)
-                            val navOptions = navOptionsBuilder.build()
-                            findNavController().navigate(
-                                R.id.conversationsListFragment,
-                                args,
-                                navOptions
-                            )
-                        }
-                    } catch (ise: IllegalStateException) {
-                        Log.e("$TAG Can't navigate to Conversations fragment: $ise")
-                    }
+        if (intent.hasExtra(ARGUMENTS_CHAT)) {
+            Log.i("$TAG Intent has [Chat] extra")
+            try {
+                Log.i("$TAG Trying to go to Conversations fragment")
+                val args = intent.extras
+                val conversationId = args?.getString(ARGUMENTS_CONVERSATION_ID, "")
+                if (conversationId.isNullOrEmpty()) {
+                    Log.w("$TAG Found [Chat] extra but no conversation ID!")
+                } else {
+                    Log.i("$TAG Found [Chat] extra with conversation ID [$conversationId]")
+                    sharedViewModel.showConversationEvent.value = Event(conversationId)
                 }
+                args?.clear()
+
+                if (findNavController().currentDestination?.id == R.id.conversationsListFragment) {
+                    Log.w(
+                        "$TAG Current destination is already conversations list, skipping navigation"
+                    )
+                } else {
+                    val navOptionsBuilder = NavOptions.Builder()
+                    navOptionsBuilder.setPopUpTo(
+                        findNavController().currentDestination?.id ?: R.id.historyListFragment,
+                        true
+                    )
+                    navOptionsBuilder.setLaunchSingleTop(true)
+                    val navOptions = navOptionsBuilder.build()
+                    findNavController().navigate(
+                        R.id.conversationsListFragment,
+                        args,
+                        navOptions
+                    )
+                }
+            } catch (ise: IllegalStateException) {
+                Log.e("$TAG Can't navigate to Conversations fragment: $ise")
             }
         }
     }

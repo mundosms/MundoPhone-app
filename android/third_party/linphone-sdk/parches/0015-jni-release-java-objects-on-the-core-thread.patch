@@ -1,0 +1,287 @@
+diff --git a/liblinphone/coreapi/linphonecore.c b/liblinphone/coreapi/linphonecore.c
+index 284d928..8980f79 100644
+--- a/liblinphone/coreapi/linphonecore.c
++++ b/liblinphone/coreapi/linphonecore.c
+@@ -19,6 +19,7 @@
+  */
+ 
+ #include "c-wrapper/internal/c-tools.h"
++#include "c-wrapper/internal/c-wrapper-unref.h"
+ #include "linphone/types.h"
+ #include "mediastreamer2/mscommon.h"
+ #include <cmath>
+@@ -2743,7 +2744,12 @@ void linphone_core_set_state(LinphoneCore *lc, LinphoneGlobalState gstate, const
+ 	           linphone_global_state_to_string(gstate));
+ 	if (!coreFsmChecker.isValid(lc->state, gstate)) lFatal() << "Bad core state transition.";
+ 	lc->state = gstate;
++	if (gstate != LinphoneGlobalOff) _linphone_wrapper_set_core_running(lc, TRUE);
+ 	linphone_core_notify_global_state_changed(lc, gstate, message);
++	if (gstate == LinphoneGlobalOff) {
++		_linphone_wrapper_set_core_running(lc, FALSE);
++		_linphone_wrapper_release_pending();
++	}
+ }
+ 
+ void linphone_core_start_hid_devices_detection(LinphoneCore *lc) {
+@@ -4625,6 +4631,7 @@ static void notify_network_reachable_change(LinphoneCore *lc) {
+ 
+ void linphone_core_iterate(LinphoneCore *lc) {
+ 	L_GET_CPP_PTR_FROM_C_OBJECT(lc)->iterate();
++	_linphone_wrapper_release_pending();
+ }
+ 
+ LinphoneAddress *linphone_core_interpret_url(LinphoneCore *lc, const char *url) {
+diff --git a/liblinphone/include/linphone/wrapper_utils.h b/liblinphone/include/linphone/wrapper_utils.h
+index 36d7a83..79910c6 100644
+--- a/liblinphone/include/linphone/wrapper_utils.h
++++ b/liblinphone/include/linphone/wrapper_utils.h
+@@ -39,6 +39,32 @@ extern "C" {
+  * @{
+  */
+ 
++/**
++ * MundoSMS patch: a Java wrapper is destroyed on the garbage collector thread. Dropping the last reference there runs the
++ * destructor (#LinphoneEvent stops its refresher and frees its transactions) while the core thread is using them. With this,
++ * the collector only queues the object, and the thread that calls linphone_core_iterate() releases it.
++ * @donotwrap
++ */
++typedef void (*LinphoneWrapperDetachCb)(void *object, const char *key);
++
++/**
++ * Queues an object, to detach its wrapper and release its reference on the core thread. Can be called from any thread.
++ * @param object The object, with the reference its wrapper held. @notnil
++ * @param key The key under which the object stores its wrapper. @notnil
++ * @param detach Removes that key from the object. It must not call these functions. @notnil
++ * @return TRUE if it was queued; FALSE if no core is running, and then the caller has to release it.
++ * @donotwrap
++ */
++LINPHONE_PUBLIC bool_t linphone_wrapper_unref_later(void *object, const char *key, LinphoneWrapperDetachCb detach);
++
++/**
++ * To be called before looking up the wrapper of an object: detaches it if it was destroyed already and is in the queue.
++ * @param object The object. @notnil
++ * @param key The key under which the object stores its wrapper. @notnil
++ * @donotwrap
++ */
++LINPHONE_PUBLIC void linphone_wrapper_forget_released(void *object, const char *key);
++
+ /**
+  * @brief Gets the list of listener in the account.
+  * @param account #LinphoneAccount object. @notnil
+diff --git a/liblinphone/src/CMakeLists.txt b/liblinphone/src/CMakeLists.txt
+index dbc78e2..56ca4f4 100644
+--- a/liblinphone/src/CMakeLists.txt
++++ b/liblinphone/src/CMakeLists.txt
+@@ -145,6 +145,7 @@ set(LINPHONE_CXX_OBJECTS_PRIVATE_HEADER_FILES
+ 	c-wrapper/list-holder.h
+ 	c-wrapper/internal/c-sal.h
+ 	c-wrapper/internal/c-tools.h
++	c-wrapper/internal/c-wrapper-unref.h
+ 	call/call-log.h
+ 	call/call-stats.h
+ 	call/call.h
+@@ -471,6 +472,7 @@ set(LINPHONE_CXX_OBJECTS_SOURCE_FILES
+ 	c-wrapper/api/c-event-cbs.cpp
+ 	c-wrapper/api/c-event-log.cpp
+ 	c-wrapper/api/c-event.cpp
++	c-wrapper/api/c-wrapper-unref.cpp
+ 	c-wrapper/api/c-factory.cpp
+ 	c-wrapper/api/c-friend.cpp
+ 	c-wrapper/api/c-friend-list.cpp
+diff --git a/liblinphone/src/c-wrapper/api/c-wrapper-unref.cpp b/liblinphone/src/c-wrapper/api/c-wrapper-unref.cpp
+new file mode 100644
+index 0000000..02ef3a7
+--- /dev/null
++++ b/liblinphone/src/c-wrapper/api/c-wrapper-unref.cpp
+@@ -0,0 +1,96 @@
++/*
++ * Copyright (c) 2026 MundoSMS.
++ *
++ * This file is part of Liblinphone
++ * (see https://gitlab.linphone.org/BC/public/liblinphone).
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program. If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include <atomic>
++#include <cstring>
++#include <mutex>
++#include <set>
++#include <vector>
++
++#include <belle-sip/object.h>
++
++#include "c-wrapper/internal/c-wrapper-unref.h"
++#include "linphone/wrapper_utils.h"
++
++namespace {
++struct Pending {
++	void *object;
++	const char *key;
++	LinphoneWrapperDetachCb detach; // nullptr: already detached
++};
++
++struct Queue {
++	std::mutex mutex;
++	std::vector<Pending> pending;
++	std::set<const LinphoneCore *> running;
++	std::atomic<size_t> size{0};
++};
++
++// Never destroyed, on purpose: the collector may call while the process is exiting
++Queue &queue() {
++	static Queue *q = new Queue();
++	return *q;
++}
++} // namespace
++
++bool_t linphone_wrapper_unref_later(void *object, const char *key, LinphoneWrapperDetachCb detach) {
++	Queue &q = queue();
++	std::lock_guard<std::mutex> lock(q.mutex);
++	if (q.running.empty()) return FALSE;
++	q.pending.push_back({object, key, detach});
++	q.size = q.pending.size();
++	return TRUE;
++}
++
++void linphone_wrapper_forget_released(void *object, const char *key) {
++	Queue &q = queue();
++	if (q.size == 0) return; // the usual case: this is called on every access to an object
++	std::lock_guard<std::mutex> lock(q.mutex);
++	for (auto &p : q.pending) {
++		if (p.object == object && p.detach && strcmp(p.key, key) == 0) {
++			p.detach(object, key);
++			p.detach = nullptr;
++			break;
++		}
++	}
++}
++
++void _linphone_wrapper_set_core_running(const LinphoneCore *lc, bool_t running) {
++	Queue &q = queue();
++	std::lock_guard<std::mutex> lock(q.mutex);
++	if (running) q.running.insert(lc);
++	else q.running.erase(lc);
++}
++
++void _linphone_wrapper_release_pending(void) {
++	Queue &q = queue();
++	if (q.size == 0) return;
++	std::vector<Pending> pending;
++	{
++		std::lock_guard<std::mutex> lock(q.mutex);
++		// All wrappers are detached first: releasing an object may notify the app about another one, which needs a new wrapper
++		for (const auto &p : q.pending)
++			if (p.detach) p.detach(p.object, p.key);
++		pending.swap(q.pending);
++		q.size = 0;
++	}
++	for (const auto &p : pending)
++		belle_sip_object_unref(p.object);
++}
+diff --git a/liblinphone/src/c-wrapper/internal/c-wrapper-unref.h b/liblinphone/src/c-wrapper/internal/c-wrapper-unref.h
+new file mode 100644
+index 0000000..0d1b0a0
+--- /dev/null
++++ b/liblinphone/src/c-wrapper/internal/c-wrapper-unref.h
+@@ -0,0 +1,34 @@
++/*
++ * Copyright (c) 2026 MundoSMS.
++ *
++ * This file is part of Liblinphone
++ * (see https://gitlab.linphone.org/BC/public/liblinphone).
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU Affero General Public License as
++ * published by the Free Software Foundation, either version 3 of the
++ * License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Affero General Public License for more details.
++ *
++ * You should have received a copy of the GNU Affero General Public License
++ * along with this program. If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef _L_C_WRAPPER_UNREF_H_
++#define _L_C_WRAPPER_UNREF_H_
++
++#include "linphone/types.h"
++
++/* Core side of linphone_wrapper_unref_later() (linphone/wrapper_utils.h) */
++
++/* While a core is running, wrapped objects are queued; without any, the caller releases them right away */
++void _linphone_wrapper_set_core_running(const LinphoneCore *lc, bool_t running);
++
++/* Releases what was queued. Only from the core thread */
++void _linphone_wrapper_release_pending(void);
++
++#endif // ifndef _L_C_WRAPPER_UNREF_H_
+diff --git a/liblinphone/wrappers/java/jni.mustache b/liblinphone/wrappers/java/jni.mustache
+index 61ddf96..5f2295a 100644
+--- a/liblinphone/wrappers/java/jni.mustache
++++ b/liblinphone/wrappers/java/jni.mustache
+@@ -63,6 +63,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *ajvm, void *reserved) {
+ #define belle_sip_const_java_user_data_key "const_java_object"
+ #define belle_sip_java_listener_user_data_key "java_listener_object"
+ 
++static void detach_java_object(void *cptr, const char *key) {
++	jobject wref = (jobject)belle_sip_object_data_get((belle_sip_object_t *)cptr, key);
++	belle_sip_object_data_remove((belle_sip_object_t *)cptr, key);
++	if (wref) {
++		JNIEnv *env = ms_get_jni_env();
++		if (env) env->DeleteWeakGlobalRef(wref);
++	}
++}
++
+ static const char* GetStringUTFChars(JNIEnv* env, jstring string) {
+ 	const char *cstring = string ? env->GetStringUTFChars(string, nullptr) : nullptr;
+ 	return cstring;
+@@ -307,6 +316,7 @@ JNIEXPORT jobject JNICALL get{{className}}(JNIEnv *env, {{classCName}} *cptr, bo
+ 	if (is_const) key = belle_sip_const_java_user_data_key;
+ 
+ 	if (cptr != nullptr) {
++		linphone_wrapper_forget_released(cptr, key);
+ 		void *up = belle_sip_object_data_get((belle_sip_object_t *)cptr, key);
+ 		LinphoneJavaBindings *ljb = (LinphoneJavaBindings *)linphone_factory_get_user_data(linphone_factory_get());
+ 		if (!ljb) {
+@@ -358,20 +368,12 @@ JNIEXPORT jboolean JNICALL Java_{{jniPrefix}}{{classImplName}}_unref(JNIEnv* env
+ 		return TRUE;
+ 	}
+ 
+-	if (is_const) {
+-		jobject wref = (jobject)belle_sip_object_data_get((belle_sip_object_t *)cptr, belle_sip_const_java_user_data_key);
+-		belle_sip_object_data_remove((belle_sip_object_t *)cptr, belle_sip_const_java_user_data_key);
+-		if (wref) {
+-			env->DeleteWeakGlobalRef(wref);
+-		}
+-	} else {
+-		jobject wref = (jobject)belle_sip_object_data_get((belle_sip_object_t *)cptr, belle_sip_java_user_data_key);
+-		belle_sip_object_data_remove((belle_sip_object_t *)cptr, belle_sip_java_user_data_key);
+-		if (wref) {
+-			env->DeleteWeakGlobalRef(wref);
+-		}
+-	}
+-
++	const char *key = is_const ? belle_sip_const_java_user_data_key : belle_sip_java_user_data_key;
++	{{#refCountable}}
++	// MundoSMS patch: this runs on the garbage collector thread, so the core thread releases it (c-wrapper-unref.cpp)
++	if (linphone_wrapper_unref_later(cptr, key, detach_java_object)) return FALSE;
++	{{/refCountable}}
++	detach_java_object(cptr, key);
+ 	{{#refCountable}}return belle_sip_object_unref_2(cptr) == 1;{{/refCountable}}
+ 	{{#notRefCountable}}return FALSE;{{/notRefCountable}}
+ }

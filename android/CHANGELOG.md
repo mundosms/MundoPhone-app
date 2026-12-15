@@ -10,20 +10,56 @@ Group changes to describe their impact on the project, as follows:
     Fixed for any bug fixes.
     Security to invite users to upgrade in case of vulnerabilities.
 
+## [6.2.12] - 2026-12-11
+
+### Added
+- Added developer setting to turn off TelecomManager APIs
+
+### Changed
+- Moved vu-meter setting from developer to calls
+- IMDN / emoji reactions bottom sheet can be expanded to take full height
+
+### Fixed
+- Prevent main activity from being reachable when no account has been configured yet
+- Use first available account as default if none has been configured in the RC file
+- Do not trigger account removed/added callbacks during remote provisioning
+- Fixed clicking on chat message notification not always opening conversation
+
+## [6.2.11] - 2026-11-27
+
+### Added
+- Incoming call will show caller name if the username of the SIP URI calling is either a phone number from one of your contact or can be linked to one
+- Flag FLAG_GRANT_READ_URI_PERMISSION has been added to intents, required starting Android 18
+
+### Changed
+- Updated translations from Weblate, Turkish and Basque added to locales_config
+
+### Fixed
+- Prevent rare crash that happens when cache directory doesn't exists
+- Manual download of file in chat message random crash
+- Outbound proxy SIP URI parsing depending on how user typed it in AccountSettingsViewModel
+- Missing calls to trim() on some input text fields.
+
+## [6.2.10] - 2026-11-05
+
+### Changed
+- Allow a 1-1 conversation to be created with a Flexisip backend if LIME isn't available instead of directly fallbacking to a BASIC chat room
+- Bumped dependencies to latest releases
+
+### Fixed
+- Extracting username from JWT token when using OIDC login if we didn't have it yet in the AuthInfo, preventing auth_info_X in config file that remains even after logging out from account
+
 ## [6.2.9] - 2026-10-22
 
 ### Added
-
 - Added filter in calls history to choose between showing all calls / only missed calls
 
 ### Changed
-
 - Removed forced ephemeral lifetime when creating chat rooms, required for remote provisioning configuration
 - Only enable proximity sensor listener when we hold the proximity sensor wake lock
 - Updated translations from Weblate
 
 ### Fixed
-
 - Fixed mentions in chat messages if the name following the '@' wasn't matching the username case
 
 ## [6.2.8] - 2026-09-28

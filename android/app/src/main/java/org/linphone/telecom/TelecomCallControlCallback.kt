@@ -292,6 +292,23 @@ class TelecomCallControlCallback(
         completePendingEndpoint(id, "confirmado por Android", true)
     }
 
+    /**
+     * MundoPhone: la app ha cambiado la salida en el SDK sin pasar por Telecom (Bluetooth, cable…). Si quedaba una
+     * petición de altavoz o auricular esperando la confirmación de Android, se descarta: manda la última. Sin esto, la
+     * confirmación llegaba después y devolvía el audio al altavoz (al descolgar con el manos libres del coche: Bluetooth
+     * a los 3 ms y otra vez altavoz a los 60-130 ms).
+     */
+    @AnyThread
+    fun dropPendingEndpoint(reason: String) {
+        synchronized(endpointLock) {
+            val pending = pendingEndpointType ?: return
+            Log.w("$TAG Dropping pending switch to [${endpointTypeToString(pending)}]: $reason")
+            pendingEndpointId += 1
+            pendingEndpointType = null
+            pendingEndpointApply = null
+        }
+    }
+
     private fun completePendingEndpoint(id: Int, reason: String, confirmed: Boolean) {
         val apply: (String, Boolean) -> Unit
         val waited: Long
@@ -306,7 +323,12 @@ class TelecomCallControlCallback(
     }
 
     private fun answerCall() {
-        val isVideo = LinphoneUtils.isVideoEnabled(call)
+        // MundoPhone: vídeo solo si lo hemos ACEPTADO. LinphoneUtils.isVideoEnabled mira en una entrante lo que OFRECE el
+        // otro lado, y la centralita ofrece vídeo en llamadas de audio que no aceptamos solos (política de medios): la
+        // llamada se contestaba en Telecom como videollamada, y el audio se iba al altavoz aunque estuviera el manos libres
+        // del coche. call.params son los parámetros con los que se aceptó (CoreContext.answerCall); currentParams no
+        // sirve aquí porque en Connected todavía no lleva el vídeo.
+        val isVideo = call.params.isVideoEnabled && LinphoneUtils.isVideoEnabled(call)
         val type = if (isVideo) {
             CallAttributesCompat.CALL_TYPE_VIDEO_CALL
         } else {

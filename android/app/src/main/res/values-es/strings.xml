@@ -455,6 +455,7 @@
     <string name="settings_developer_enable_vu_meters_title">Mostrar vúmetros de grabación y reproducción durante la llamada</string>
     <string name="settings_developer_enable_advanced_call_stats_title">Mostrar estadísticas avanzadas de la llamada</string>
     <string name="settings_developer_disable_audio_route_changes_title">Prueba: altavoz sin reabrir el audio (reinicia la app)</string>
+    <string name="settings_developer_disable_telecom_manager_title">Desactivar Telecom Manager</string>
     <string name="settings_developer_push_compatible_domains_list_title">Dominios compatibles con notificaciones push (separados por comas)</string>
     <string name="settings_developer_clear_native_friends_in_database_title">Borrar contactos importados de la libreta de direcciones nativa</string>
     <string name="settings_developer_clear_native_friends_in_database_subtitle">Se volverán a importar la próxima vez que se inicie la app, salvo que retires el permiso de contactos</string>

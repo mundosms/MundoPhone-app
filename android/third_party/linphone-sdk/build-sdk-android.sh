@@ -3,8 +3,8 @@
 #   cmake --preset=android-sdk -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLINPHONESDK_ANDROID_ARCHS=…
 #
 # Uso: build-sdk-android.sh <fuentes> <salida> [archs]
-#   <fuentes>  clon de linphone-sdk con submódulos (p. ej. linphone-sdk-5.5.38)
-#   <salida>   carpeta de compilación (p. ej. ~/.cache/mundophone-sdk-build/build-5.5.38); se crea si no existe
+#   <fuentes>  clon de linphone-sdk con submódulos (p. ej. linphone-sdk-5.5.48)
+#   <salida>   carpeta de compilación (p. ej. ~/.cache/mundophone-sdk-build/build-5.5.48); se crea si no existe
 #   [archs]    por defecto "arm64,armv7", las ABI de la app 6.2
 #
 # Deja el AAR en <salida>/linphone-sdk/bin/outputs/aar/ y el repositorio maven en <salida>/maven_repository, que es lo
@@ -19,8 +19,8 @@ IMG=mundophone/linphone-sdk-android:r30-20261022
 CCACHE=${SDK_CCACHE:-$HOME/.cache/mundophone-sdk-build/ccache}
 # Por defecto la mitad de los núcleos y prioridad baja, por si la máquina es compartida. SDK_CPUS=16 para usarla entera cuando esté libre.
 CPUS=${SDK_CPUS:-8}
-# Versión que publica el SDK (coordenada maven y linphone_sdk_version). Vacía = la de git (la oficial, p. ej. 5.5.35);
-# para un SDK con parches, una propia (p. ej. 5.5.35-mundosms.1) para que nunca se confunda con el AAR de Belledonne.
+# Versión que publica el SDK (coordenada maven y linphone_sdk_version). Vacía = la de git (la oficial, p. ej. 5.5.48);
+# para un SDK con parches, una propia (p. ej. 5.5.48-mundosms.2) para que nunca se confunda con el AAR de Belledonne.
 VERSION_OPT=${SDK_VERSION:+-DLINPHONESDK_VERSION=$SDK_VERSION}
 # Opciones extra de docker run para acotar la compilación en una máquina compartida (p. ej. "--cpuset-cpus 12-15
 # --memory 8g --memory-swap 8g --pids-limit 4096"). Sin comillas al usarla: se parte en palabras a propósito.

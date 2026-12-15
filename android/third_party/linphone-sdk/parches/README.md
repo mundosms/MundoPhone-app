@@ -1,6 +1,6 @@
 # MundoSMS patches on linphone-sdk
 
-They apply on top of the `linphone-sdk` monorepo at tag 5.5.38 (`dbff0da8f`), from its root:
+They apply on top of the `linphone-sdk` monorepo at tag 5.5.48 (`26bd5f4fc`), from its root:
 `git apply third_party/linphone-sdk/parches/000N-*.patch`. The SDK is built with
 `third_party/linphone-sdk/build-sdk-android.sh`. Every patch writes a log line ending in «(MundoSMS patch)», so its presence
 can be checked in the app logs.
@@ -40,6 +40,9 @@ can be checked in the app logs.
   - if they run out, the next device change tries again;
   - a stream is never opened after postprocess;
   - when the plugin loads, a log line says the patch is there.
+- **Since 5.5.48:** upstream's error callback also schedules a restart of the player (it used to only log the error).
+  With this patch that would be a second retry loop in parallel, so the callback does not schedule one when a restart is
+  already pending (`a restart is already scheduled, not adding another (MundoSMS patch)`).
 - **Check:** `[AAudio] Player restart with backoff … (MundoSMS patch, …)` at startup. In a call, switch to the speaker and
   back several times: the audio must always be heard.
 
@@ -104,7 +107,7 @@ can be checked in the app logs.
 
 ## 0009 — msaaudio: recorder clock after reopening, xrun counter and AEC per session
 
-Upstream (5.5.38) stops the stream in `aaudio_recorder_quick_close` before closing it (`requestStop`, wait for the state
+Upstream stops the stream in `aaudio_recorder_quick_close` before closing it (`requestStop`, wait for the state
 change, 10 ms). The patch sits between the stop and the close: first the stream is stopped (upstream), then the hardware
 echo canceller of the old session is released (this patch) and finally the stream is closed.
 
@@ -149,7 +152,9 @@ echo canceller of the old session is released (this patch) and finally the strea
   tarball (`opus-1.5.2.tar.gz`, sha256 `65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1`, 475 files).
   The patch changes `cmake/ExternalDependencies.cmake` (floating point on Android, `OPUS_DEEP_PLC`/`OPUS_OSCE` ON, DRED
   OFF, `OPUS_PRESUME_NEON` on Android, hidden visibility) and `msopus.c` (DECODER complexity 10, or 5 on 32-bit ARM with
-  1-2 cores; `MS_OPUS_DEC_COMPLEXITY` forces it).
+  1-2 cores; `MS_OPUS_DEC_COMPLEXITY` forces it). On iOS it is floating point too (Belledonne builds it in fixed point
+  there): with `FIXED_POINT` and the `PRESUME_NEON` that opus's CMake sets on iOS, `pitch_arm.h` calls
+  `celt_pitch_xcorr_neon`, which only exists in armv7 assembly, and arm64 does not link. Only UWP stays in fixed point.
 - **Why:** with Opus and in-band FEC, the downlink quality under packet loss improves by +0.15 to +0.5 PESQ (0 %: 3.99 →
   4.15; 10 %: 3.41 → 3.89; 20 % bursts: 2.83 → 3.13). Without raising the decoder complexity nothing changes.
 - **Steps** (on the SDK tree): `git rm external/opus`; delete the whole folder (the old `.gitignore` ignores
@@ -191,6 +196,22 @@ echo canceller of the old session is released (this patch) and finally the strea
 - **Check:** `Via sent-by port … differs from the connection's …: answering over the same connection (MundoSMS patch)`.
   Test: requests sent over the app's connection with a Via pointing to another port get their response over that same
   connection, and the app opens no new connection.
+
+## 0015 — liblinphone/JNI: Java objects are released on the core thread
+
+- **Bug:** every SDK object used from Java holds a reference that is dropped in `finalize()`, that is, on the garbage
+  collector thread. belle-sip reference counts are not atomic, and the last reference runs the destructor right there.
+  For a `LinphoneEvent` created by the app (the team list subscription) that is `SalOp::release()`, which stops the
+  refresher and frees its transactions while the core thread may be in `timer_cb` or handling a NOTIFY.
+- **Effect:** random native crashes in `belle_sip_refresher_*`, `belle_sip_object_*` and `SalOp::*`, some of them while
+  the app was receiving a call.
+- **Fix:** `_unref` in `jni.mustache` no longer touches the object. It queues it (`linphone_wrapper_unref_later()`) and
+  `linphone_core_iterate()` releases it. With no core running, it is released right away as before. When an object is
+  handed to Java again before that, its finalized wrapper is detached first, so a new one is created. New files:
+  `c-wrapper-unref.cpp` and `c-wrapper-unref.h`.
+- **Check:** SDK built for Linux with AddressSanitizer, a fake registrar and presence server that breaks subscriptions at
+  random, and a client that drops its events from another thread as the collector does. Without the patch:
+  heap-use-after-free in every run within 1,400 subscriptions. With it: none in 1,900. Nothing is logged on the device.
 
 ## Test only — jitter buffer residence trace (`banco-ortp-traza-colchon.patch`)
 

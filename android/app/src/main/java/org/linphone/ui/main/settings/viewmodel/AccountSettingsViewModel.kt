@@ -239,7 +239,7 @@ class AccountSettingsViewModel
 
                 newParams.instantMessagingEncryptionMandatory = imEncryptionMandatory.value == true
 
-                val server = sipProxyServer.value.orEmpty()
+                val server = sipProxyServer.value.orEmpty().trim()
                 if (server.isNotEmpty()) {
                     Log.i("$TAG Proxy server set to [$server]")
                     val serverAddress = core.interpretUrl(server, false)
@@ -249,12 +249,18 @@ class AccountSettingsViewModel
                         Log.e("$TAG Failed to parse proxy server!")
                     }
                 }
-                val outboundProxy = outboundProxyServer.value.orEmpty()
-                if (outboundProxy.isNotEmpty()) {
-                    Log.i("$TAG Outbound proxy server set to [$outboundProxy]")
-                    val outboundProxyAddress = core.interpretUrl(outboundProxy, false)
+
+                val outboundProxyValue = outboundProxyServer.value.orEmpty().trim()
+                if (outboundProxyValue.isNotEmpty()) {
+                    Log.i("$TAG Outbound proxy server set to [$outboundProxyValue]")
+                    val outboundProxy = if (outboundProxyValue.startsWith("sip:") || outboundProxyValue.startsWith("sips:")) {
+                        outboundProxyValue
+                    } else {
+                        "sip:$outboundProxyValue"
+                    }
+                    val outboundProxyAddress = Factory.instance().createAddress(outboundProxy)
                     if (outboundProxyAddress != null) {
-                        newParams.setRoutesAddresses(arrayOf(outboundProxyAddress))
+                        newParams.routesAddresses = arrayOf(outboundProxyAddress)
                         if (server.isEmpty()) {
                             newParams.serverAddress = outboundProxyAddress
                         }
@@ -262,7 +268,7 @@ class AccountSettingsViewModel
                         Log.e("$TAG Failed to parse outbound proxy server!")
                     }
                 } else {
-                    newParams.setRoutesAddresses(arrayOf<Address>())
+                    newParams.routesAddresses = arrayOf<Address>()
                 }
 
                 // MundoPhone: el transporte elegido manda sobre el que traigan las direcciones; y desde que el usuario lo
@@ -305,14 +311,14 @@ class AccountSettingsViewModel
                         } else {
                             Log.i("$TAG Found NAT policy auth info, updating it")
                             natPolicyAuthInfo.username = stunTurnUsername
-                            natPolicyAuthInfo.password = turnPassword.value.orEmpty()
+                            natPolicyAuthInfo.password = turnPassword.value.orEmpty().trim()
                         }
                     } else if (stunTurnUsername.isNotEmpty()) {
                         Log.i("$TAG No NAT policy auth info found, creating it with")
                         val authInfo = Factory.instance().createAuthInfo(
                             stunTurnUsername,
                             null,
-                            turnPassword.value.orEmpty(),
+                            turnPassword.value.orEmpty().trim(),
                             null,
                             null,
                             null
@@ -343,7 +349,7 @@ class AccountSettingsViewModel
                     newParams.voicemailAddress = null
                 }
 
-                val expire = expire.value.orEmpty()
+                val expire = expire.value.orEmpty().trim()
                 val expireInt = if (expire.isEmpty()) {
                     31536000
                 } else {
@@ -355,7 +361,7 @@ class AccountSettingsViewModel
                 }
                 newParams.expires = expireInt
 
-                val conferenceUri = conferenceFactoryUri.value.orEmpty()
+                val conferenceUri = conferenceFactoryUri.value.orEmpty().trim()
                 if (conferenceUri.isNotEmpty()) {
                     val conferenceFactoryAddress = core.interpretUrl(conferenceUri, false)
                     newParams.conferenceFactoryAddress = conferenceFactoryAddress
@@ -363,7 +369,7 @@ class AccountSettingsViewModel
                     newParams.conferenceFactoryAddress = null
                 }
 
-                val audioVideoConferenceUri = audioVideoConferenceFactoryUri.value.orEmpty()
+                val audioVideoConferenceUri = audioVideoConferenceFactoryUri.value.orEmpty().trim()
                 if (audioVideoConferenceUri.isNotEmpty()) {
                     val audioVideoConferenceFactoryAddress = core.interpretUrl(
                         audioVideoConferenceUri,

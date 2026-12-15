@@ -21,10 +21,10 @@ Every published release of the apps is tagged here, and the tagged tree is the s
 
 ## Building the Android app
 
-Requirements: JDK 17 or newer and the Android SDK with API level 37. The Gradle wrapper is included.
+Requirements: JDK 21 or newer and the Android SDK with API level 37. The Gradle wrapper is included.
 
 1. **Linphone SDK.** The app is built against the Linphone SDK version set in `gradle/libs.versions.toml`
-   (`linphone = "…"`), which is Linphone SDK 5.5.38 with the patches in `third_party/linphone-sdk/parches/`.
+   (`linphone = "…"`), which is Linphone SDK 5.5.48 with the patches in `third_party/linphone-sdk/parches/`.
    - Prebuilt: `third_party/linphone-sdk/obtener-sdk.sh <dir>` downloads it from the matching `sdk-<version>` release
      of this repository and verifies it against `third_party/linphone-sdk/SHA256SUMS`.
    - From source: see [`third_party/linphone-sdk/README.md`](android/third_party/linphone-sdk/README.md).

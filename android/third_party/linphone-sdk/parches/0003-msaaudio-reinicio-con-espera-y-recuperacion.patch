@@ -11,7 +11,7 @@ index e21513f..da3e65c 100644
  	const bool loadOk = loadLib();
  
 diff --git a/msaaudio/msaaudio_player.cpp b/msaaudio/msaaudio_player.cpp
-index 8abc3ee..050fc75 100644
+index 7e0af09..cb28b80 100644
 --- a/msaaudio/msaaudio_player.cpp
 +++ b/msaaudio/msaaudio_player.cpp
 @@ -17,6 +17,7 @@
@@ -35,9 +35,9 @@ index 8abc3ee..050fc75 100644
 +static const int restartBackoffBaseMs = 100;
 +static const int restartBackoffMaxMs = 1000;
  
- static void aaudio_player_callback_error(AAudioStream *stream, void *userData, aaudio_result_t error);
- 
-@@ -173,6 +180,8 @@ struct AAudioOutputContext {
+ static std::string aaudio_content_type_to_string(aaudio_content_type_t contentType) {
+ 	switch (contentType) {
+@@ -171,6 +178,8 @@ struct AAudioOutputContext {
  	bool adjustingBufferSize = false;
  	bool restartScheduled = false;
  	int restartAttemptsCount = 0;
@@ -45,8 +45,30 @@ index 8abc3ee..050fc75 100644
 +	std::atomic<bool> stopped{false}; // Set by postprocess: pending (delayed) restarts must not open a stream any more
  };
  
- static void android_snd_write_init(MSFilter *obj){
-@@ -255,7 +264,7 @@ static aaudio_data_callback_result_t aaudio_player_callback(AAudioStream *stream
+ static bool_t aaudio_player_restart(AAudioOutputContext *octx);
+@@ -234,10 +243,17 @@ static void aaudio_player_callback_error(AAudioStream *stream, void *userData, a
+ 	AAudioOutputContext *octx = (AAudioOutputContext*)userData;
+ 	if (octx) {
+ 		ms_mutex_lock(&octx->stream_mutex);
+-		ms_warning("[AAudio Player] Callback error triggered, scheduling stream restart");
+-		octx->restartAttemptsCount = 0;
+-		ms_worker_thread_add_task(octx->process_thread, (MSTaskFunc)aaudio_player_restart, octx);
+-		octx->restartScheduled = true;
++		/* MundoSMS: los reintentos se deciden en un solo sitio (parche 0003). Si ya hay un reinicio programado (por
++		 * process() o por las esperas de aaudio_player_restart), no se programa otro ni se pone el contador a 0: dos
++		 * reinicios en paralelo abrían y cerraban el flujo a la vez y se saltaban las esperas. */
++		if (octx->restartScheduled || octx->stopped) {
++			ms_message("[AAudio Player] Callback error: a restart is already scheduled, not adding another (MundoSMS patch)");
++		} else {
++			ms_warning("[AAudio Player] Callback error triggered, scheduling stream restart");
++			octx->restartAttemptsCount = 0;
++			ms_worker_thread_add_task(octx->process_thread, (MSTaskFunc)aaudio_player_restart, octx);
++			octx->restartScheduled = true;
++		}
+ 		ms_mutex_unlock(&octx->stream_mutex);
+ 	}
+ }
+@@ -269,7 +285,7 @@ static aaudio_data_callback_result_t aaudio_player_callback(AAudioStream *stream
  	return AAUDIO_CALLBACK_RESULT_CONTINUE;	
  }
  
@@ -55,7 +77,7 @@ index 8abc3ee..050fc75 100644
  
  static void _aaudio_player_init(AAudioOutputContext *octx) {
  	AAudioStreamBuilder *builder;
-@@ -330,7 +339,6 @@ static void _aaudio_player_init(AAudioOutputContext *octx) {
+@@ -344,7 +360,6 @@ static void _aaudio_player_init(AAudioOutputContext *octx) {
  	octx->bufferSize = AAudioStream_getBufferSizeInFrames(stream);
  
  	result = AAudioStream_requestStart(stream);
@@ -63,7 +85,7 @@ index 8abc3ee..050fc75 100644
  
  	if (result != AAUDIO_OK) {
  		ms_error("[AAudio Player] Start stream for player failed: %s (%i)", AAudio_convertResultToText(result), result);
-@@ -342,26 +350,15 @@ static void _aaudio_player_init(AAudioOutputContext *octx) {
+@@ -356,26 +371,15 @@ static void _aaudio_player_init(AAudioOutputContext *octx) {
  			ms_message("[AAudio Player] Player stream closed");
  		}
  		stream = nullptr;
@@ -93,7 +115,7 @@ index 8abc3ee..050fc75 100644
  		return;
  	}
  
-@@ -394,7 +391,17 @@ static void _aaudio_player_init(AAudioOutputContext *octx) {
+@@ -408,7 +412,17 @@ static void _aaudio_player_init(AAudioOutputContext *octx) {
  }
  
  static bool_t aaudio_player_init(AAudioOutputContext *octx) {
@@ -111,7 +133,7 @@ index 8abc3ee..050fc75 100644
  	return TRUE;
  }
  
-@@ -426,20 +433,37 @@ static bool_t aaudio_player_close(AAudioOutputContext *octx) {
+@@ -440,20 +454,37 @@ static bool_t aaudio_player_close(AAudioOutputContext *octx) {
  }
  
  static bool_t aaudio_player_restart(AAudioOutputContext *octx) {
@@ -157,7 +179,7 @@ index 8abc3ee..050fc75 100644
  	} else {
  		ms_error("[AAudio Player] Failed to restart the stream, trying again");
  		ms_mutex_lock(&octx->stream_mutex);
-@@ -474,7 +498,10 @@ static void anroid_snd_write_require_volume_hack_depending_on_stream(AAudioOutpu
+@@ -484,7 +515,10 @@ static void anroid_snd_write_require_volume_hack_depending_on_stream(AAudioOutpu
  
  static void android_snd_write_preprocess(MSFilter *obj) {
  	AAudioOutputContext *octx = (AAudioOutputContext*)obj->data;
@@ -169,7 +191,7 @@ index 8abc3ee..050fc75 100644
  	if (octx->soundCard) {
  		if (ms_snd_card_get_device_type(octx->soundCard) == MSSndCardDeviceType::MS_SND_CARD_DEVICE_TYPE_BLUETOOTH ||
  			ms_snd_card_get_device_type(octx->soundCard) == MSSndCardDeviceType::MS_SND_CARD_DEVICE_TYPE_HEARING_AID)
-@@ -574,6 +601,7 @@ static void android_snd_write_process(MSFilter *obj) {
+@@ -588,6 +622,7 @@ static void android_snd_write_process(MSFilter *obj) {
  static void android_snd_write_postprocess(MSFilter *obj) {
  	AAudioOutputContext *octx = (AAudioOutputContext*)obj->data;
  
@@ -177,7 +199,7 @@ index 8abc3ee..050fc75 100644
  	octx->restartScheduled = false;
  	octx->adjustingBufferSize = false;
  	octx->task = ms_worker_thread_add_waitable_task(octx->process_thread, (MSTaskFunc)aaudio_player_close, octx);
-@@ -622,6 +650,13 @@ static int android_snd_write_set_device_id(MSFilter *obj, void *data) {
+@@ -636,6 +671,13 @@ static int android_snd_write_set_device_id(MSFilter *obj, void *data) {
  			ms_message("[AAudio Player] Requesting the stream to restart to apply new device ID");
  			octx->restartAttemptsCount = 0;
  			ms_worker_thread_add_task(octx->process_thread, (MSTaskFunc)aaudio_player_restart, octx);

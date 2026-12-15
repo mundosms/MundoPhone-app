@@ -37,7 +37,7 @@ if (crashlyticsAvailable) {
     println("Crashlytics has been disabled because either google-services.json file wasn't found or local Linphone SDK build folder isn't configured")
 }
 
-var gitVersion = "6.2.9"
+var gitVersion = "6.2.12"
 var gitBranch = ""
 try {
     val gitDescribe = ProcessBuilder()
@@ -100,7 +100,7 @@ project.tasks.preBuild.dependsOn("linphoneSdkSource")
 
 android {
     namespace = "org.linphone"
-    compileSdk = 37
+    compileSdk = 37 // Android 17 (Cinnamon Bun)
 
     defaultConfig {
         applicationId = packageName
@@ -111,13 +111,13 @@ android {
         // en [app] config_version el número con el que comparan las migraciones de upstream (600000, 602000…); ese
         // número va aparte, en LINPHONE_CONFIG_VERSION, y es el de la base de upstream: súbelo SOLO al cambiar de base
         // de upstream.
-        versionCode = 2030400
-        versionName = "2.3.4"
+        versionCode = 2030700
+        versionName = "2.3.7"
 
         manifestPlaceholders["appAuthRedirectScheme"] = packageName
 
         // Versión de configuración de upstream (6.2.9), la que se guarda en [app] config_version: ver arriba
-        buildConfigField("int", "LINPHONE_CONFIG_VERSION", "602009")
+        buildConfigField("int", "LINPHONE_CONFIG_VERSION", "602012")
 
         ndk {
             //noinspection ChromeOsAbiSupport

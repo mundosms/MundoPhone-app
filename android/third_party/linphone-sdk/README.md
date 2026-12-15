@@ -1,13 +1,13 @@
 # linphone-sdk with MundoSMS patches
 
 The app is built against a linphone-sdk **compiled from source with MundoSMS patches**, not against Belledonne's prebuilt
-AAR. The version is the one in `gradle/libs.versions.toml` (`linphone = "5.5.38-mundosms.3"`). That Maven coordinate does
+AAR. The version is the one in `gradle/libs.versions.toml` (`linphone = "5.5.48-mundosms.2"`). That Maven coordinate does
 not exist in Belledonne's repository, so the two can never be mixed up.
 
 | File | What it is |
 |---|---|
 | `parches/000N-*.patch` + `parches/README.md` | The patches, each one with its reason and how to check it |
-| `linphone-sdk-5.5.38.submodulos.txt` | Exact commit of every submodule of the base (`linphone-sdk` 5.5.38, `dbff0da8f`) |
+| `linphone-sdk-5.5.48.submodulos.txt` | Exact commit of every submodule of the base (`linphone-sdk` 5.5.48, `26bd5f4fc`) |
 | `android-r30.Dockerfile` | Belledonne's build environment for 5.5 (NDK r30), pinned |
 | `build-sdk-android.sh` | The build (preset `android-sdk`, Ninja, RelWithDebInfo, arm64 + armv7) |
 | `SHA256SUMS` | Checksums of the packages the app uses |
@@ -30,7 +30,7 @@ not exist in Belledonne's repository, so the two can never be mixed up.
 1. Get Belledonne's sources at the release tag, with submodules:
    `git clone --branch <tag> --recurse-submodules --shallow-submodules --depth 1 https://gitlab.linphone.org/BC/public/linphone-sdk.git`
    (the tags are also on the mirror `https://github.com/BelledonneCommunications/linphone-sdk.git`). Check the
-   submodules against `linphone-sdk-5.5.38.submodulos.txt` with `git submodule status --recursive`.
+   submodules against `linphone-sdk-5.5.48.submodulos.txt` with `git submodule status --recursive`.
 2. Apply the patches from the root of the monorepo: `git apply third_party/linphone-sdk/parches/000N-*.patch`. Patch
    0012 (libopus 1.5.2) needs a few extra steps, described in `parches/README.md`.
 3. Build the image: `docker build -f android-r30.Dockerfile -t mundophone/linphone-sdk-android:r30-20261022 <context>`.

@@ -1,7 +1,7 @@
 # Entorno de compilación de linphone-sdk 5.5.x para Android.
 #
 # Copia fijada de linphone-sdk/docker-files/bc-dev-android-r30, el Dockerfile de la imagen
-# bc-dev-android-r30:20260914_update_ndk con la que Belledonne compila la 5.5.36 (.gitlab-ci-files/android/builds.yml).
+# bc-dev-android-r30:20260914_update_ndk con la que Belledonne compila la 5.5.36 y la 5.5.48 (.gitlab-ci-files/.docker-images.yml).
 # No se usa su imagen porque su registro (gitlab.linphone.org:4567) no responde desde aquí (22/10/2026).
 # Diferencias, a propósito:
 #   - base fijada por digest;

@@ -154,15 +154,24 @@ class TeamRlsManager {
      * nuevo, mismo from-tag: retry_later_on_io_error) aunque al evento le llegue «Error»; como la app soltaba el evento sin
      * cerrarlo y a los 5 s creaba otro, la vieja revivía y quedaban 2 o 3 suscripciones a la misma lista (NOTIFY
      * por duplicado en el mismo milisegundo, más carga y más 408). Cerrarla para el refresco y da de baja el diálogo.
+     *
+     * Dentro del aviso de «Error» terminate() no hace nada (EventSubscribe::terminate()): si el SDK va a reintentar, pasa
+     * el evento a «en curso» justo después de avisar. Por eso se cierra en la vuelta siguiente; si no, seguía viva hasta
+     * que el recolector de Java se llevaba el evento.
      */
     @WorkerThread
     private fun soltar(ev: Event, motivo: String) {
         Log.w("$TAG Closing a team list subscription that is not the current one: $motivo")
         ev.removeListener(eventListener)
+        if (ev.subscriptionState == SubscriptionState.Error) coreContext.postOnCoreThread { terminar(ev) } else terminar(ev)
+    }
+
+    @WorkerThread
+    private fun terminar(ev: Event) {
         try {
             ev.terminate()
         } catch (e: Exception) {
-            Log.w("$TAG Can't terminate the old team list subscription: $e")
+            Log.w("$TAG Can't terminate the team list subscription: $e")
         }
     }
 
@@ -331,11 +340,7 @@ class TeamRlsManager {
         val ev = event ?: return
         event = null
         ev.removeListener(eventListener)
-        try {
-            ev.terminate()
-        } catch (e: Exception) {
-            Log.w("$TAG Can't terminate the team list subscription: $e")
-        }
+        terminar(ev)
     }
 
     @WorkerThread

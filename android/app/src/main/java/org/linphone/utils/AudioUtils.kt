@@ -186,6 +186,8 @@ class AudioUtils {
                         }
                     }
                     if (asked) return true
+                    // Va directa al SDK: si quedaba otra ruta esperando a Telecom, ya no vale
+                    coreContext.telecomManager.dropPendingEndpoint(call, "[${audioDevice.type}] applied in the SDK since")
                 }
                 Log.i(
                     "$TAG Found [${audioDevice.type}] [${if (output) "playback" else "recorder"}] audio device [${audioDevice.deviceName} (${audioDevice.driverName})], routing call audio to it"
