@@ -300,7 +300,12 @@ class HelpViewModel
                 "&v=" + queryValue("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") +
                 "&m=" + queryValue(device)
             Log.i("$TAG Uploading debug logs to support server${if (callHeader != null) " (about a call)" else ""}")
-            if (SupportLogsUpload.upload(core, url)) {
+            val agotada = {
+                // sin estado final del SDK: fuera «Operación en curso» y el aviso de error, para poder reintentar
+                logsUploadInProgress.postValue(false)
+                uploadDebugLogsErrorEvent.postValue(Event(true))
+            }
+            if (SupportLogsUpload.upload(core, url, agotada)) {
                 logsUploadInProgress.postValue(true)
             } else {
                 uploadDebugLogsErrorEvent.postValue(Event(true))

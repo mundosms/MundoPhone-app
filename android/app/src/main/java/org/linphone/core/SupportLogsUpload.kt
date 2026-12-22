@@ -46,9 +46,11 @@ import org.linphone.core.tools.Log
 object SupportLogsUpload {
     private const val TAG = "[Support Logs Upload]"
 
-    // Respaldo si nunca llega el estado final (el mismo que iOS). La URL también espera: el SDK la vuelve a leer al
-    // recibir el 204 para mandar la segunda petición
-    private const val SAFETY_RESTORE_MS = 180_000L
+    // Respaldo si nunca llega el estado final. La URL también espera: el SDK la vuelve a leer al recibir el 204 para mandar
+    // la segunda petición. 90 s y no 180 (iOS): al acabar se quita «Operación en curso» y se avisa del error, y el
+    // 21/12/2026 un cliente (2.3.7) se quedó con ese aviso para siempre, porque nada lo quitaba si el SDK no terminaba.
+    // Un registro de 1-2 MB sube en segundos incluso por datos móviles
+    const val SAFETY_RESTORE_MS = 90_000L
 
     private var inProgress = false
     private var generation = 0
@@ -70,10 +72,12 @@ object SupportLogsUpload {
 
     /**
      * Sube el registro a [url] (la de soporte con sus parámetros). Devuelve false si ya hay una subida en marcha: el SDK
-     * no la haría y escribiría la URL en un warning («Could not upload log collection…»).
+     * no la haría y escribiría la URL en un warning («Could not upload log collection…»). Si en [SAFETY_RESTORE_MS] no
+     * llega el estado final, se da por fallida y se llama a [alAgotarse] (en el hilo del core), para que la pantalla quite
+     * su aviso y deje reintentar.
      */
     @WorkerThread
-    fun upload(core: Core, url: String): Boolean {
+    fun upload(core: Core, url: String, alAgotarse: () -> Unit = {}): Boolean {
         if (inProgress) {
             Log.w("$TAG A logs upload is already in progress, not starting another one")
             return false
@@ -90,6 +94,8 @@ object SupportLogsUpload {
         // escribiría. Cada línea llega al fichero de la colección en el momento (fprintf + fflush, linphonecore.c) y
         // uploadLogCollection comprime ese fichero en esta misma llamada, antes de mandar nada: va en lo que se sube
         for (line in SupportLogsConfig.logLines(core.config.dump())) Log.i(line)
+        // El sonido de las últimas llamadas: sigue ahí aunque se hayan limpiado los registros
+        for (line in CallAudioCheck.logLines()) Log.i(line)
         // Y lo que Android deja hacer a la app en segundo plano, en cualquier marca: el del arranque puede haber salido ya
         // de los ficheros si la app lleva días abierta
         MundoPhoneSegundoPlano.registrar(coreContext.context)
@@ -106,6 +112,7 @@ object SupportLogsUpload {
             if (inProgress && generation == currentGeneration) {
                 Log.w("$TAG No final upload state after [${SAFETY_RESTORE_MS / 1000}] s, restoring log level and upload URL")
                 finish(it)
+                alAgotarse()
             }
         }, SAFETY_RESTORE_MS)
         return true

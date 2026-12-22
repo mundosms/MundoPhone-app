@@ -778,6 +778,8 @@ class CoreContext
         core.addListener(MundoPhoneTiempos.coreListener)
         // MundoPhone (F2): aviso tras una llamada con señales objetivas de que fue mal (fallo, calidad, pérdidas)
         core.addListener(CallProblemReport.coreListener)
+        // MundoPhone: el nivel de sonido de cada sentido (sin audio), para saber si el micrófono grababa
+        core.addListener(CallAudioCheck.coreListener)
 
         defaultAccountHasVideoConferenceFactoryUri = core.defaultAccount?.params?.audioVideoConferenceFactoryAddress != null
 
