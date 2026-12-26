@@ -71,6 +71,18 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
 	func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
 		let userInfo = response.notification.request.content.userInfo
 		
+		// MundoPhone: tocar la notificación de llamada perdida lleva al historial, como en el Teléfono; al verlo se quita
+		if response.notification.request.identifier == TelecomManager.notificacionPerdidaId {
+			DispatchQueue.main.async {
+				let shared = SharedMainViewModel.shared
+				shared.changeIndexView(indexViewInt: 1)
+				shared.displayedFriend = nil
+				shared.displayedConversation = nil
+				shared.displayedMeeting = nil
+				shared.perdidasVistasEnHistorial()
+			}
+		}
+		
 		if let callId = userInfo["CallId"] as? String, let peerAddr = userInfo["peer_addr"] as? String, let localAddr = userInfo["local_addr"] as? String {
 			if self.navigationManager != nil {
 				self.navigationManager!.selectedCallId = callId

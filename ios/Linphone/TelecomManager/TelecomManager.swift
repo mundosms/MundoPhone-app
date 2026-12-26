@@ -38,6 +38,8 @@ class CallAppData: NSObject {
 class TelecomManager: ObservableObject {
 	static let shared = TelecomManager()
 	static var uuidReplacedCall: String?
+	/// MundoPhone: la notificación de llamada perdida (una sola: cada perdida sustituye a la anterior). Se quita al ver el historial.
+	static let notificacionPerdidaId = "call_request"
 	/// MundoPhone: llamadas provisionales de push cuyo INVITE llegó con otro Call-ID (cola del Core; ver adoptPushCall)
 	private var adoptedPushCallIds = Set<String>()
 	
@@ -117,6 +119,7 @@ class TelecomManager: ObservableObject {
 			providerDelegate.uuids.updateValue(uuid, forKey: "")
 			
 			setHeldOtherCalls(core: core, exceptCallid: "")
+			providerDelegate.refreshConfiguration()
 			requestTransaction(transaction, action: "startCall")
 			DispatchQueue.main.async {
 				withAnimation {
@@ -577,6 +580,17 @@ class TelecomManager: ObservableObject {
 #endif
 	}
 	
+	/// MundoPhone: deja en el registro si CallKit no ha activado el audio de una llamada ya en curso (va muda en los dos sentidos).
+	private func checkAudioSession(callId: String) {
+		guard callkitAudioSessionActivated != true else { return }
+		DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+			CoreContext.shared.doOnCoreQueue { core in
+				guard self.callkitAudioSessionActivated != true, core.getCallByCallid(callId: callId)?.state == .StreamsRunning else { return }
+				Log.error("[MundoPhone audio] CallKit has not activated the audio session 3 s into call [\(callId)]: no sound either way")
+			}
+		}
+	}
+	
 	func requestTransaction(_ transaction: CXTransaction, action: String) {
 		callController.request(transaction) { error in
 			if let error = error {
@@ -634,6 +648,7 @@ class TelecomManager: ObservableObject {
 				providerDelegate.uuids.updateValue(uuid, forKey: callId)
 				
 				setHeldOtherCalls(core: core, exceptCallid: callId)
+				providerDelegate.refreshConfiguration()
 				requestTransaction(transaction, action: "startCall")
 				DispatchQueue.main.async {
 					self.participantsInvited = false
@@ -801,6 +816,7 @@ class TelecomManager: ObservableObject {
 							providerDelegate.callInfos.updateValue(callInfo!, forKey: uuid!)
 						}
 					}
+					checkAudioSession(callId: callId)
 				}
 				
 				actionToFulFill?.fulfill()
@@ -885,7 +901,7 @@ class TelecomManager: ObservableObject {
 							content.body = NSString.localizedUserNotificationString(forKey: displayName, arguments: nil)
 							
 							// Deliver the notification.
-							let request = UNNotificationRequest(identifier: "call_request", content: content, trigger: nil) // Schedule the notification.
+							let request = UNNotificationRequest(identifier: TelecomManager.notificacionPerdidaId, content: content, trigger: nil) // Schedule the notification.
 							let center = UNUserNotificationCenter.current()
 							center.add(request) { (error: Error?) in
 								if error != nil {

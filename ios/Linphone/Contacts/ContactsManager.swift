@@ -303,7 +303,7 @@ final class ContactsManager: ObservableObject {
 				}
 				
 				// Set photo
-				friend.photo = "file:/" + result
+				friend.photo = ContactsManager.uriDeFoto(result)
 				
 				// Linphone subscription settings
 				try friend.setSubscribesenabled(newValue: false)
@@ -322,8 +322,19 @@ final class ContactsManager: ObservableObject {
 	}
 
 	
+	/// MundoPhone: valor de PHOTO para el SDK a partir del nombre del fichero de la foto, que lleva el del contacto (espacios,
+	/// acentos…). El SDK solo acepta ahí una URI válida: sin codificar, rechazaba la foto («[vCard] Couldn't add PHOTO
+	/// value», con el nombre del contacto en el registro) y el contacto se quedaba sin ella. Admite también el nombre ya
+	/// codificado (al editar un contacto llega lo que devolvió friend.photo) sin codificarlo dos veces.
+	static func uriDeFoto(_ fichero: String) -> String {
+		let nombre = fichero.removingPercentEncoding ?? fichero
+		return "file:/" + (nombre.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? nombre)
+	}
+
 	func getImagePath(friendPhotoPath: String) -> URL {
-		let friendPath = String(friendPhotoPath.dropFirst(6))
+		// MundoPhone: la ruta va codificada en la URI (uriDeFoto); las guardadas antes, sin codificar, quedan igual
+		let friendPathURI = String(friendPhotoPath.dropFirst(6))
+		let friendPath = friendPathURI.removingPercentEncoding ?? friendPathURI
 		
 		let imagePath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent(friendPath)
 		

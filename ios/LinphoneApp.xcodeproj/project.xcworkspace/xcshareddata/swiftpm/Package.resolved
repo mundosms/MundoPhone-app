@@ -119,15 +119,6 @@
       }
     },
     {
-      "identity" : "linphone-sdk-swift-ios",
-      "kind" : "remoteSourceControl",
-      "location" : "https://gitlab.linphone.org/BC/public/linphone-sdk-swift-ios.git",
-      "state" : {
-        "revision" : "49ec17f5e96433efb6a303c33a721755e680fa4e",
-        "version" : "5.5.38"
-      }
-    },
-    {
       "identity" : "nanopb",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/firebase/nanopb.git",

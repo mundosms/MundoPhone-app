@@ -1,0 +1,45 @@
+diff --git a/belle-sip/src/channel.c b/belle-sip/src/channel.c
+index 593ab9e..7c5d749 100644
+--- a/belle-sip/src/channel.c
++++ b/belle-sip/src/channel.c
+@@ -182,7 +182,7 @@ BELLE_SIP_INSTANCIATE_CUSTOM_VPTR_BEGIN(belle_sip_channel_t){
+     NULL  /* close */
+     BELLE_SIP_INSTANCIATE_CUSTOM_VPTR_END
+ 
+-    static void fix_incoming_via(belle_sip_request_t *msg, const struct addrinfo *origin) {
++    static void fix_incoming_via(belle_sip_request_t *msg, const struct addrinfo *origin, int reliable) {
+ 	char received[NI_MAXHOST];
+ 	char rport[NI_MAXSERV];
+ 	belle_sip_header_via_t *via;
+@@ -211,6 +211,21 @@ BELLE_SIP_INSTANCIATE_CUSTOM_VPTR_BEGIN(belle_sip_channel_t){
+ 			int port = belle_sip_header_via_get_listening_port(via);
+ 			int rport_int = atoi(rport);
+ 			if (rport_int != port) belle_sip_header_via_set_rport(via, atoi(rport));
++		} else if (reliable) {
++			/* MundoSMS patch: on a reliable transport (TCP/TLS) the response MUST go back over the connection the
++			 * request came in on while it is open (RFC 3261 18.2.2). Responses are routed from the Via (received, then
++			 * rport or the sent-by port), so a request received over our connection to proxy:6060 carrying
++			 * "Via: ...:5060" without rport made belle-sip open a NEW connection to :5060 for the response, and
++			 * sometimes it was never written (re-INVITE/BYE after a transfer left unanswered, 408 at 30 s).
++			 * Taking the connection's source port as rport sends the response back over the same connection. */
++			int port = belle_sip_header_via_get_listening_port(via);
++			int rport_int = atoi(rport);
++			if (rport_int != port) {
++				belle_sip_header_via_set_rport(via, rport_int);
++				belle_sip_message("Via sent-by port %i differs from the connection's %i: answering over the same "
++				                  "connection (MundoSMS patch)",
++				                  port, rport_int);
++			}
+ 		}
+ 	}
+ }
+@@ -674,7 +689,8 @@ void belle_sip_channel_parse_stream(belle_sip_channel_t *obj, int end_of_stream)
+ 					belle_sip_message("channel [%p] [%i] bytes parsed", obj, (int)read_size);
+ 					belle_sip_object_ref(obj->input_stream.msg);
+ 					if (belle_sip_message_is_request(obj->input_stream.msg))
+-						fix_incoming_via(BELLE_SIP_REQUEST(obj->input_stream.msg), obj->current_peer);
++						fix_incoming_via(BELLE_SIP_REQUEST(obj->input_stream.msg), obj->current_peer,
++						                 belle_sip_channel_is_reliable(obj));
+ 					/*check for body*/
+ 
+ 					if (check_body(obj)) {

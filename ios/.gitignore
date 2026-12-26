@@ -6,3 +6,6 @@ Pods/
 .DS_Store
 build
 Linphone.xcodeproj/xcuserdata
+# linphone-sdk propio: lo deja third_party/linphone-sdk/obtener-sdk.sh
+/third_party/linphone-sdk-swift-ios/
+/third_party/.linphone-sdk-swift-ios.*/

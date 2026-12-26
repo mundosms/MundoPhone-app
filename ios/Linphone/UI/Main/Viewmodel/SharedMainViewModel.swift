@@ -19,6 +19,7 @@
 
 import linphonesw
 import SwiftUI
+import UserNotifications
 
 class SharedMainViewModel: ObservableObject {
 	
@@ -169,27 +170,54 @@ class SharedMainViewModel: ObservableObject {
 		}
 	}
     
+	/// MundoPhone: el historial enseña las llamadas de todas las cuentas (lo normal) o solo las de la cuenta en uso
+	/// («Esta cuenta» en el filtro). Lo fija HistoryListViewModel; decide qué perdidas se dan por vistas y cuáles cuenta
+	/// el globo de Llamadas. Con una sola cuenta las dos cosas son lo mismo.
+	var historialTodasLasCuentas = true
+
+	/// MundoPhone: el historial está a la vista (pestaña Llamadas, al volver a primer plano o al tocar la notificación de
+	/// perdida). No cuenta si la app se ha despertado en segundo plano (push de una llamada): nadie ha visto nada.
+	/// Llamar desde el hilo principal.
+	func perdidasVistasEnHistorial() {
+		guard Thread.isMainThread else {
+			DispatchQueue.main.async { self.perdidasVistasEnHistorial() }
+			return
+		}
+		guard indexView == 1, UIApplication.shared.applicationState != .background else { return }
+		resetMissedCallsCount()
+	}
+
     func resetMissedCallsCount() {
+		let todas = historialTodasLasCuentas
         CoreContext.shared.doOnCoreQueue { core in
-            let account = core.defaultAccount
-            if account != nil {
-                account?.resetMissedCallsCount()
-                DispatchQueue.main.async {
-                    self.missedCallsCount = 0
-                }
-            } else {
-                DispatchQueue.main.async {
-                    self.missedCallsCount = 0
-                }
-            }
+			// MundoPhone: se dan por vistas las perdidas de las cuentas que enseña el historial (antes solo la cuenta por
+			// defecto, aunque la lista enseñara todas), y se recalcula el número de cada cuenta del menú lateral, que solo
+			// se recalculaba al cambiar una llamada o llegar un mensaje: se quedaba el «1».
+			let soloLaEnUso = !todas && core.accountList.count > 1 && core.defaultAccount != nil
+			if soloLaEnUso {
+				core.defaultAccount?.resetMissedCallsCount()
+			} else {
+				core.resetMissedCallsCount()
+				core.accountList.forEach { $0.resetMissedCallsCount() }
+				// Y la notificación de perdida: lo que avisaba ya está en el historial (como Recientes del Teléfono). Con
+				// «Esta cuenta» y varias cuentas se deja: puede ser de otra cuenta, que no se está viendo.
+				UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [TelecomManager.notificacionPerdidaId])
+			}
+			Log.info("[SharedMainViewModel] Missed calls seen in history (\(soloLaEnUso ? "default account" : "all accounts"))")
+			DispatchQueue.main.async {
+				self.missedCallsCount = 0
+				CoreContext.shared.accounts.forEach { $0.computeNotificationsCount() }
+			}
         }
     }
     
     func updateMissedCallsCount() {
+		let todas = historialTodasLasCuentas
         CoreContext.shared.doOnCoreQueue { core in
             let account = core.defaultAccount
             if account != nil {
-                let count = account?.missedCallsCount != nil ? account!.missedCallsCount : core.missedCallsCount
+				// MundoPhone: el globo de Llamadas cuenta las perdidas que enseña el historial (todas las cuentas o la en uso)
+				let count = todas ? core.accountList.reduce(0) { $0 + $1.missedCallsCount } : account!.missedCallsCount
                 
                 DispatchQueue.main.async {
                     self.missedCallsCount = count

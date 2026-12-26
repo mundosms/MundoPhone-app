@@ -182,7 +182,9 @@ class HelpViewModel: ObservableObject {
 	/// files.linphone.org de upstream. Llamar desde el hilo principal.
 	func uploadLogsToSupport(description: String, contact: String) {
 		let device = HelpViewModel.deviceDescription()
-		let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+		// MundoPhone: con el número de compilación, «2.3.4 (14)»: dos compilaciones de la misma versión pueden ser distintas
+		let info = Bundle.main.infoDictionary
+		let appVersion = "\(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
 		let refresh = UIApplication.shared.backgroundRefreshStatus
 		logsUploadInProgress = true
 		UNUserNotificationCenter.current().getNotificationSettings { notifications in

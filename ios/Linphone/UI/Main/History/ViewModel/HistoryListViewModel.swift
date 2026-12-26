@@ -41,6 +41,7 @@ class HistoryListViewModel: ObservableObject {
 	
 	init(showAllAccounts: Bool = true) {
 		self.showAllAccountsCallLogs = showAllAccounts
+		SharedMainViewModel.shared.historialTodasLasCuentas = showAllAccounts
 		computeCallLogsList()
         SharedMainViewModel.shared.updateMissedCallsCount()
 	}
@@ -177,6 +178,10 @@ class HistoryListViewModel: ObservableObject {
 	func toggleAccountFilter(showAll: Bool) {
 		showAllAccountsCallLogs = showAll
 		computeCallLogsList()
+		// MundoPhone: con «Todas las cuentas» aparecen las perdidas de las otras: también quedan vistas
+		SharedMainViewModel.shared.historialTodasLasCuentas = showAll
+		SharedMainViewModel.shared.updateMissedCallsCount()
+		SharedMainViewModel.shared.perdidasVistasEnHistorial()
 	}
 	
 	func removeCallLogs() {

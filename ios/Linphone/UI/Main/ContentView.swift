@@ -1536,6 +1536,8 @@ struct ContentView: View {
 			}
 			.onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("CoreStarted"))) { _ in
 				accountProfileViewModel.setAvatarModel()
+				// MundoPhone: al abrir la app en el historial, el Core puede no estar listo todavía en onAppear
+				SharedMainViewModel.shared.perdidasVistasEnHistorial()
 			}
 			.onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("DefaultAccountChanged"))) { _ in
                 accountProfileViewModel.defaultAccountModelIndex = CoreContext.shared.accounts.firstIndex(where: {$0.isDefaultAccount})
@@ -1596,11 +1598,17 @@ struct ContentView: View {
 				if let conversationsListVM = conversationsListViewModel {
 					conversationsListVM.computeChatRoomsList()
 				}
+				// MundoPhone: volver a la app con el historial delante también es verlo
+				SharedMainViewModel.shared.perdidasVistasEnHistorial()
 			}
 		}
 	}
 	
 	func openMenu() {
+		// MundoPhone: el número de cada cuenta se recalcula al abrir el menú (como Android), no solo al cambiar una llamada
+		if !self.sideMenuIsOpen {
+			CoreContext.shared.accounts.forEach { $0.computeNotificationsCount() }
+		}
 		withAnimation {
 			self.sideMenuIsOpen.toggle()
 		}
@@ -1719,6 +1727,10 @@ struct HistoryContainer: View {
 					isShowEditContactFragmentAddress: $isShowEditContactFragmentAddress
 				)
 				.environmentObject(historyListVM)
+				.onAppear {
+					// MundoPhone: ver el historial da por vistas las perdidas (antes solo al tocar la pestaña y con el globo puesto)
+					SharedMainViewModel.shared.perdidasVistasEnHistorial()
+				}
 				.roundedCorner(25, corners: [.topRight, .topLeft])
 				.shadow(
 					color: (orientation == .landscapeLeft

@@ -41,10 +41,15 @@ Requirements: JDK 21 or newer and the Android SDK with API level 37. The Gradle 
 
 Requirements: Xcode 26 or newer. The deployment target is iOS 15.
 
-1. Open `LinphoneApp.xcodeproj`. Swift Package Manager fetches the dependencies listed in
-   `LinphoneApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`, including the Linphone SDK 5.5.38
-   (`linphone-sdk-swift-ios`) published by Belledonne Communications. The iOS app uses that SDK without modifications;
-   its source code is available at <https://gitlab.linphone.org/BC/public/linphone-sdk> (tag `5.5.38`).
+1. **Linphone SDK.** The app is built against Linphone SDK 5.5.48 with the patches in `third_party/linphone-sdk/parches/`,
+   which Xcode reads as the local Swift package `third_party/linphone-sdk-swift-ios`. There is no prebuilt package of it in
+   this repository's releases yet, so build it from source before opening the project:
+   - Follow steps 1 to 5 of [`third_party/linphone-sdk/README.md`](ios/third_party/linphone-sdk/README.md).
+   - Copy the resulting `linphone-sdk-swift-ios-<version>.zip` to `~/.cache/mundophone-sdk-ios`, put its checksum in
+     `third_party/linphone-sdk/SHA256SUMS` and run `third_party/linphone-sdk/obtener-sdk.sh`, which unpacks it.
+
+   Then open `LinphoneApp.xcodeproj`. Swift Package Manager fetches the other dependencies, listed in
+   `LinphoneApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`.
 2. **Firebase.** `GoogleService-Info.plist` (app) and `msgNotificationService/GoogleService-Info.plist` (notification
    service extension) contain placeholder values. Replace them with the configuration of your own Firebase project.
 3. **Signing.** Set your own team, bundle identifiers and provisioning profiles. The app uses push notifications

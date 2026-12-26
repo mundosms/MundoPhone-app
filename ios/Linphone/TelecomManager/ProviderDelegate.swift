@@ -71,6 +71,14 @@ class ProviderDelegate: NSObject {
 		provider.setDelegate(self, queue: nil)
 	}
 	
+	// MundoPhone: si el servicio de audio de iOS se reinicia con la app suspendida, CallKit se queda con un identificador de
+	// sesión de audio que ya no vale: no llama a didActivate y las llamadas van sin sonido en los dos sentidos hasta que la
+	// app se cierra. Volver a poner la configuración antes de cada llamada se lo renueva (lo recomienda Apple:
+	// https://developer.apple.com/forums/thread/837211).
+	func refreshConfiguration() {
+		provider.configuration = ProviderDelegate.providerConfiguration
+	}
+	
 	static var providerConfiguration: CXProviderConfiguration {
 		let providerConfiguration = CXProviderConfiguration()
 		// providerConfiguration.ringtoneSound = ConfigManager.instance().lpConfigBoolForKey(key: "use_device_ringtone") ? nil : "notes_of_the_optimistic.caf"
@@ -116,6 +124,7 @@ class ProviderDelegate: NSObject {
 		
 		Log.info("CallKit: report new incoming call with call-id: [\(callId)] and UUID: [\(uuid.description)]")
 		// TelecomManager.instance().setHeldOtherCalls(exceptCallid: callId ?? "") // ALREADY COMMENTED ON LINPHONE-IPHONE 5.2
+		refreshConfiguration()
 		provider.reportNewIncomingCall(with: uuid, update: update) { error in
 			if error == nil {
 				if TelecomManager.shared.endCallkit {

@@ -151,7 +151,8 @@ class AccountModel: ObservableObject {
 		}
 	}
 	
-	private func computeNotificationsCount() {
+	// MundoPhone: no privada; SharedMainViewModel la llama al dar por vistas las perdidas y ContentView al abrir el menú
+	func computeNotificationsCount() {
 		CoreContext.shared.doOnCoreQueue { core in
 			let count = self.account.unreadChatMessageCount + self.account.missedCallsCount
 			SharedMainViewModel.shared.updateMissedCallsCount()
