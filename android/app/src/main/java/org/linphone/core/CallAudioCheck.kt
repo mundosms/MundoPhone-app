@@ -114,7 +114,12 @@ object CallAudioCheck {
         var sent = 0L
         var recv = 0L
         var input = "?"
-        var silenced = false
+
+        // Los escribe el hilo de AudioQueries
+        @Volatile var silenced = false
+
+        @Volatile var communication = false
+        val queries = AudioQueries.Periodic()
         var turn = 0
     }
 
@@ -153,7 +158,12 @@ object CallAudioCheck {
         // En espera no hay audio que medir: no cuenta como silencio
         if (call.state == Call.State.StreamsRunning) {
             val audio = coreContext.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            if (a.turn++ % SILENCED_EVERY == 0) a.silenced = silencedBySystem(audio)
+            // Nunca en el hilo del Core: Android puede tardar segundos en contestar (ver AudioQueries)
+            val askSilenced = a.turn++ % SILENCED_EVERY == 0
+            a.queries.post {
+                a.communication = audio.mode == AudioManager.MODE_IN_COMMUNICATION
+                if (askSilenced) a.silenced = silencedBySystem(audio)
+            }
             call.audioStats?.let {
                 a.sent = it.rtpPacketSent.toLong()
                 a.recv = it.rtpPacketRecv.toLong()
@@ -164,7 +174,7 @@ object CallAudioCheck {
                 toDbfs(call.playVolume),
                 call.microphoneMuted || !call.core.isMicEnabled,
                 a.silenced,
-                audio.mode == AudioManager.MODE_IN_COMMUNICATION,
+                a.communication,
                 a.sent
             )
             // El tipo y no el nombre: el de un Bluetooth suele llevar el de su dueño

@@ -108,6 +108,7 @@ object MundoPhoneAltavoz {
     @Volatile
     private var active = false
 
+    // Solo en el hilo de AudioQueries (ahí se pregunta a Android, nunca en el que cambia el audio)
     private var deviceListener: Any? = null
 
     /**
@@ -148,7 +149,7 @@ object MundoPhoneAltavoz {
         }
         previous?.let { summary(it, "otro cambio antes de terminar") }
         if (started) startWatching()
-        logState("cambio pedido $from→$to")
+        AudioQueries.post { logState("cambio pedido $from→$to") }
     }
 
     @AnyThread
@@ -226,7 +227,7 @@ object MundoPhoneAltavoz {
 
     private fun startWatching() {
         mainHandler.post {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) listenCommunicationDevice()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) AudioQueries.post { listenCommunicationDevice() }
         }
         mainHandler.postDelayed(::check, CHECK_MS)
     }
@@ -319,7 +320,11 @@ object MundoPhoneAltavoz {
 
     private fun summary(change: Change, note: String?) {
         mainHandler.post {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !active) stopListeningCommunicationDevice()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                AudioQueries.post {
+                if (!active) stopListeningCommunicationDevice()
+            }
+            }
         }
         val marks = change.marks.sortedBy { it.time }
         var previous = change.start

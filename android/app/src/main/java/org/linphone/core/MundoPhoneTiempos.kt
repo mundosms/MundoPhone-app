@@ -86,6 +86,7 @@ object MundoPhoneTiempos {
     private var answerAcceptedAt = 0L
     private var answerCallId: String? = null
 
+    // Solo en el hilo de AudioQueries
     private var modeListener: Any? = null
     private var deviceListener: Any? = null
 
@@ -305,7 +306,8 @@ object MundoPhoneTiempos {
         answerAcceptedAt = 0L
         answerCallId = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            listenAudio(phase)
+            // Fuera de este hilo: es el que tiene que contestar (ver AudioQueries)
+            AudioQueries.post { listenAudio(phase) }
         }
         // Por si nunca llega el accept (la llamada se cuelga antes): la fase no se queda abierta
         mainHandler.postDelayed({ timeoutAnswer(phase) }, ANSWER_PHASE_TIMEOUT_MS * 3)
@@ -331,7 +333,7 @@ object MundoPhoneTiempos {
         answer = null
         answerCallId = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            stopListeningAudio()
+            AudioQueries.post { stopListeningAudio() }
         }
         summary(phase, note)
     }

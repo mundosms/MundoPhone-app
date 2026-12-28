@@ -343,6 +343,8 @@
     <string name="settings_calls_title">Calls</string>
     <string name="settings_calls_echo_canceller_title">Use software echo canceller</string>
     <string name="settings_calls_echo_canceller_subtitle">Prevents echo from being heard by remote end if no hardware echo canceller is available</string>
+    <string name="settings_calls_echo_reduction_title">Reduce echo</string>
+    <string name="settings_calls_echo_reduction_subtitle">Turn it on if the people you talk to hear themselves. Applies from the next call</string>
     <string name="settings_calls_calibrate_echo_canceller_title">Calibrate echo canceller</string>
     <string name="settings_calls_calibrate_echo_canceller_in_progress">in progress</string>
     <string name="settings_calls_calibrate_echo_canceller_done_no_echo">no echo</string>

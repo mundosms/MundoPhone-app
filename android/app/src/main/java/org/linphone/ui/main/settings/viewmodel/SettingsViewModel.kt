@@ -35,6 +35,7 @@ import org.linphone.core.Conference
 import org.linphone.core.Core
 import org.linphone.core.CoreListenerStub
 import org.linphone.core.EcCalibratorStatus
+import org.linphone.core.EchoReduction
 import org.linphone.core.Factory
 import org.linphone.core.FriendList
 import org.linphone.core.MediaEncryption
@@ -82,6 +83,7 @@ class SettingsViewModel
     // Calls settings
     val echoCancellerEnabled = MutableLiveData<Boolean>()
     val calibratedEchoCancellerValue = MutableLiveData<String>()
+    val echoReductionEnabled = MutableLiveData<Boolean>()
 
     val adaptiveRateControlEnabled = MutableLiveData<Boolean>()
 
@@ -364,6 +366,7 @@ class SettingsViewModel
             isUiSecureModeEnabled.postValue(corePreferences.enableSecureMode)
 
             echoCancellerEnabled.postValue(core.isEchoCancellationEnabled)
+            echoReductionEnabled.postValue(EchoReduction.isEnabled(core))
             val delay = core.echoCancellationCalibration
             if (delay > 0) {
                 val label = AppUtils.getString(
@@ -512,6 +515,15 @@ class SettingsViewModel
         coreContext.postOnCoreThread { core ->
             core.isEchoCancellationEnabled = newValue
             echoCancellerEnabled.postValue(newValue)
+        }
+    }
+
+    @UiThread
+    fun toggleEchoReduction() {
+        val newValue = echoReductionEnabled.value != true
+        coreContext.postOnCoreThread { core ->
+            EchoReduction.setEnabled(core, newValue)
+            echoReductionEnabled.postValue(EchoReduction.isEnabled(core))
         }
     }
 

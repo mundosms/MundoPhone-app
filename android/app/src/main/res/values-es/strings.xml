@@ -276,6 +276,8 @@
     <string name="settings_calls_title">Llamadas</string>
     <string name="settings_calls_echo_canceller_title">Usar anulador de eco por software</string>
     <string name="settings_calls_echo_canceller_subtitle">Evita que tu interlocutor escuche eco si no hay un anulador de eco por hardware disponible</string>
+    <string name="settings_calls_echo_reduction_title">Reducir el eco</string>
+    <string name="settings_calls_echo_reduction_subtitle">Actívalo si quien habla contigo se oye a sí mismo. Vale desde la siguiente llamada</string>
     <string name="settings_calls_calibrate_echo_canceller_title">Calibrar anulador de eco</string>
     <string name="settings_calls_calibrate_echo_canceller_in_progress">en progreso</string>
     <string name="settings_calls_calibrate_echo_canceller_done_no_echo">sin eco</string>

@@ -193,6 +193,48 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toBottomOf="@id/vibrate_switch" />
 
+        <!-- MundoPhone: cancelador de eco propio, para móviles cuyo cancelador no basta (EchoReduction) -->
+        <androidx.appcompat.widget.AppCompatTextView
+            style="@style/settings_title_style"
+            android:onClick="@{() -> viewModel.toggleEchoReduction()}"
+            android:id="@+id/echo_reduction_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="10dp"
+            android:text="@string/settings_calls_echo_reduction_title"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:labelFor="@id/echo_reduction_switch"
+            app:layout_constraintTop_toTopOf="@id/echo_reduction_switch"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/echo_reduction_switch"/>
+
+        <androidx.appcompat.widget.AppCompatTextView
+            style="@style/settings_subtitle_style"
+            android:onClick="@{() -> viewModel.toggleEchoReduction()}"
+            android:id="@+id/echo_reduction_subtitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="10dp"
+            android:text="@string/settings_calls_echo_reduction_subtitle"
+            app:layout_constraintTop_toBottomOf="@id/echo_reduction_title"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/echo_reduction_switch"/>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            style="@style/material_switch_style"
+            android:id="@+id/echo_reduction_switch"
+            android:onClick="@{() -> viewModel.toggleEchoReduction()}"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:layout_marginEnd="16dp"
+            android:checked="@{viewModel.echoReductionEnabled}"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/auto_record_switch" />
+
         <!-- MundoPhone (F2): aviso tras una llamada que parece haber ido mal (CallProblemReport) -->
         <androidx.appcompat.widget.AppCompatTextView
             style="@style/settings_title_style"
@@ -233,7 +275,7 @@
             android:layout_marginEnd="16dp"
             android:checked="@{viewModel.callProblemPrompt}"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/auto_record_switch" />
+            app:layout_constraintTop_toBottomOf="@id/echo_reduction_subtitle" />
 
         <androidx.appcompat.widget.AppCompatTextView
             style="@style/settings_title_style"
