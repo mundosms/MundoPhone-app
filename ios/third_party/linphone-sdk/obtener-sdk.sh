@@ -54,6 +54,7 @@ trap 'rm -rf "$TMP"' EXIT
 unzip -q "$ZIP" -d "$TMP"
 [ "$(cat "$TMP/linphone-sdk-swift-ios/VERSION")" = "$VERSION" ] || { echo "El paquete no es la versión $VERSION" >&2; exit 3; }
 test -f "$TMP/linphone-sdk-swift-ios/Package.swift"
+if command -v xcrun > /dev/null; then "$DIR/comprueba-ios-minimo.sh" "$TMP/linphone-sdk-swift-ios" 15.0; fi
 rm -rf "$DEST"
 mv "$TMP/linphone-sdk-swift-ios" "$DEST"
 echo "linphone-sdk $VERSION listo en $DEST"

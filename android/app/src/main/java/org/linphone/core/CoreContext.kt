@@ -141,6 +141,11 @@ class CoreContext
         MutableLiveData()
     }
 
+    /** MundoPhone: se ha quitado el Bluetooth porque su micrófono no daba nada; true si se ha pasado al altavoz. */
+    val bluetoothMicFailedEvent: MutableLiveData<Event<Boolean>> by lazy {
+        MutableLiveData<Event<Boolean>>()
+    }
+
     val showRedToastEvent: MutableLiveData<Event<Pair<Int, Int>>> by lazy {
         MutableLiveData()
     }
@@ -216,8 +221,12 @@ class CoreContext
                     core.reloadSoundDevices()
 
                     if (atLeastOneNewDeviceIsBluetooth && core.callsNb > 0 && corePreferences.routeAudioToBluetoothWhenPossible) {
-                        Log.i("$TAG It seems a bluetooth device is now available, trying to route audio to it")
-                        AudioUtils.routeAudioBluetoothOrHearingAid()
+                        if (CallAudioCheck.bluetoothFailed(core.currentCall)) {
+                            Log.w("$TAG Bluetooth microphone was silent in this call, not routing audio back to it")
+                        } else {
+                            Log.i("$TAG It seems a bluetooth device is now available, trying to route audio to it")
+                            AudioUtils.routeAudioBluetoothOrHearingAid()
+                        }
                     } else if (atLeastOneNewDeviceIsHeadset && core.callsNb > 0) {
                         Log.i("$TAG It seems a headset or headphones device is now available, trying to route audio to it")
                         AudioUtils.routeAudioToHeadset()

@@ -12,6 +12,7 @@ never be mixed up.
 | `SHA256SUMS` | Checksum of the package the app uses (`linphone-sdk-swift-ios-<version>.zip`); its name gives the version |
 | `obtener-sdk.sh` | Gets the package, checks its checksum and unpacks it in `third_party/linphone-sdk-swift-ios` |
 | `prepara-mac.sh` | Build tools for the Mac, all pinned, without sudo or Homebrew |
+| `comprueba-ios-minimo.sh` | Fails if any binary requires a newer iOS than the app supports; run by the build and by `obtener-sdk.sh` |
 | `compila-sdk-ios.sh` | The build (preset `ios-sdk`, Ninja, RelWithDebInfo, arm64 device + arm64 simulator) and the zip |
 
 ## How the app uses it
@@ -36,6 +37,8 @@ never be mixed up.
 3. Install the tools: `third_party/linphone-sdk/prepara-mac.sh` (into `~/sdk-tools`).
 4. Build: `SDK_VERSION=<base>-mundosms.<n> third_party/linphone-sdk/compila-sdk-ios.sh <sources>` (about 6 minutes on
    an M-series Mac). The build folder must be inside the sources: the Swift wrapper generator runs `git describe` there.
+   The minimum iOS is passed explicitly: without it CMake takes the version of macOS on the Mac, and the app then closes
+   on launch on older iPhones without leaving any crash report (that is what happened with `5.5.48-mundosms.1`).
 5. Check that the patches are in the binaries: `strings -a` on `belle-sip.framework/belle-sip`,
    `mediastreamer2.framework/mediastreamer2` and `linphone.framework/linphone` shows their «(MundoSMS patch)» lines.
 6. Publish `<build>/linphone-sdk-swift-ios-<version>.zip` as the `sdk-<version>` release and put its checksum in

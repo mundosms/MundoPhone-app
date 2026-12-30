@@ -28,10 +28,13 @@ import java.util.Date
 import java.util.Locale
 import org.linphone.LinphoneApplication.Companion.coreContext
 import org.linphone.core.tools.Log
+import org.linphone.utils.AudioUtils
+import org.linphone.utils.Event
 
 /**
  * MundoPhone: cuánto sonido hubo en cada sentido de cada llamada, para saber desde el móvil si el micrófono grababa voz o
- * silencio (21/12/2026: «si descuelgan pronto no se les oye»; ni el registro ni el borde lo podían decir). SOLO mide.
+ * silencio (21/12/2026: «si descuelgan pronto no se les oye»; ni el registro ni el borde lo podían decir). Mide, y con lo
+ * medido decide una sola cosa: quitar un Bluetooth cuyo micrófono no da nada (ver BluetoothMicGuard).
  *
  * NO guarda audio ni con quién se habló: niveles, tiempos y el Call-ID, que es lo que permite buscarla en el servidor. Una
  * línea por llamada, en el registro y en un fichero aparte con las últimas [MAX_CALLS], que se vuelca al enviar los
@@ -101,12 +104,14 @@ object CallAudioCheck {
 
         private fun at(ms: Long) = if (ms < 0) "nunca" else "$ms ms"
 
-        fun line(durationMs: Long, sent: Long, recv: Long, input: String): String =
+        fun line(durationMs: Long, sent: Long, recv: Long, input: String, output: String = "?", bluetoothFailedAt: Long = -1): String =
             "$hour ${if (incoming) "entrante" else "saliente"} [$callId] " +
                 (if (incoming) "sonó ${if (ringMs < 0) "?" else ringMs.toString()} ms, " else "") +
                 "duró ${durationMs / 1000} s · micro: primer sonido ${at(firstMic)}, máx ${maxMic.toInt()} dB, " +
                 "RTP $sent desde ${at(firstSent)} · recibido: primer sonido ${at(firstReceived)}, máx ${maxReceived.toInt()} dB, RTP $recv · " +
-                "modo llamada ${at(communicationMode)} · entrada $input · silenciado por el usuario $muted/$samples, " +
+                "modo llamada ${at(communicationMode)} · entrada $input · salida $output · " +
+                (if (bluetoothFailedAt >= 0) "Bluetooth mudo, quitado a los $bluetoothFailedAt ms · " else "") +
+                "silenciado por el usuario $muted/$samples, " +
                 "por Android $silenced/$samples · micro $mic · recibido $received"
     }
 
@@ -114,6 +119,8 @@ object CallAudioCheck {
         var sent = 0L
         var recv = 0L
         var input = "?"
+        val outputs = LinkedHashSet<String>()
+        val guard = BluetoothMicGuard()
 
         // Los escribe el hilo de AudioQueries
         @Volatile var silenced = false
@@ -168,21 +175,43 @@ object CallAudioCheck {
                 a.sent = it.rtpPacketSent.toLong()
                 a.recv = it.rtpPacketRecv.toLong()
             }
+            val ms = SystemClock.elapsedRealtime() - a.start
+            val micLevel = toDbfs(call.recordVolume)
+            val muted = call.microphoneMuted || !call.core.isMicEnabled
+            val output = call.outputAudioDevice?.type
             a.measure.add(
-                SystemClock.elapsedRealtime() - a.start,
-                toDbfs(call.recordVolume),
+                ms,
+                micLevel,
                 toDbfs(call.playVolume),
-                call.microphoneMuted || !call.core.isMicEnabled,
+                muted,
                 a.silenced,
                 a.communication,
                 a.sent
             )
-            // El tipo y no el nombre: el de un Bluetooth suele llevar el de su dueño
+            // El tipo y no el nombre: el de un Bluetooth suele llevar el de su dueño. Con Bluetooth el SDK cambia de
+            // micrófono por su cuenta y `entrada` sigue diciendo Microphone: el que manda es el de salida.
             a.input = call.inputAudioDevice?.type?.name ?: "?"
+            a.outputs.add(output?.name ?: "?")
+            if (a.guard.add(ms, output == AudioDevice.Type.Bluetooth, mark(micLevel) == '_', muted)) leaveBluetooth(call, ms)
+        } else {
+            a.guard.paused()
         }
         val next = if (a.measure.samples < PROFILE_MARKS) SAMPLE_MS else SLOW_SAMPLE_MS
         coreContext.postOnCoreThreadDelayed({ sample(call, callId, a) }, next)
     }
+
+    /** Sin esto no se oye a nadie en ningún lado. Con Android Auto quien contesta conduce: al altavoz, no al auricular. */
+    @WorkerThread
+    private fun leaveBluetooth(call: Call, ms: Long) {
+        val speaker = coreContext.isConnectedToAndroidAuto
+        Log.w("$TAG El micrófono del Bluetooth no ha dado nada en $ms ms: se pasa al ${if (speaker) "altavoz" else "auricular"}")
+        if (speaker) AudioUtils.routeAudioToSpeaker(call) else AudioUtils.routeAudioToEarpiece(call)
+        coreContext.bluetoothMicFailedEvent.postValue(Event(speaker))
+    }
+
+    /** ¿Se ha quitado ya el Bluetooth en esta llamada? Entonces no se vuelve a poner solo. */
+    @WorkerThread
+    fun bluetoothFailed(call: Call?): Boolean = (active[call?.callLog?.callId ?: return false]?.guard?.failedAt ?: -1) >= 0
 
     /** Android calla el micrófono de una app que no puede usarlo (en segundo plano, u otra lo tiene). Solo da las propias. */
     private fun silencedBySystem(audio: AudioManager): Boolean = try {
@@ -197,7 +226,7 @@ object CallAudioCheck {
         ringing.remove(callId)
         val a = active.remove(callId) ?: return
         if (a.measure.samples == 0) return
-        val line = a.measure.line(now - a.start, a.sent, a.recv, a.input)
+        val line = a.measure.line(now - a.start, a.sent, a.recv, a.input, a.outputs.joinToString(">"), a.guard.failedAt)
         Log.i("$TAG $line")
         try {
             val f = file()

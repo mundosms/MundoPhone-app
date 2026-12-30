@@ -11,6 +11,7 @@
 # Mismas opciones que el trabajo ios-ninja-spm del CI de Belledonne (preset ios-sdk, RelWithDebInfo), salvo las
 # arquitecturas: aquí no se compila el simulador x86_64.
 set -euo pipefail
+DIR=$(cd "$(dirname "$0")" && pwd)
 S=$(cd "${1:?fuentes}" && pwd)
 B=${2:-$S/build-ios}
 T=${3:-$HOME/sdk-tools}
@@ -18,14 +19,17 @@ V=${SDK_VERSION:?SDK_VERSION=<base>-mundosms.<n>}
 case "$B" in "$S"/*) ;; *) echo "La carpeta de compilación tiene que estar dentro de $S" >&2; exit 2 ;; esac
 export PATH=$T/venv/bin:$T/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
+MIN_IOS=15.0  # el IPHONEOS_DEPLOYMENT_TARGET de LinphoneApp.xcodeproj
+
 cd "$S"
 git submodule update --init --recursive --jobs 6
 git describe --tags
 cmake --preset=ios-sdk -G Ninja -B "$B" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLINPHONESDK_IOS_ARCHS=arm64 \
-  -DLINPHONESDK_IOS_PLATFORM=Both -DLINPHONESDK_VERSION="$V" -DPython3_EXECUTABLE="$T/venv/bin/python"
+  -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_IOS" -DLINPHONESDK_IOS_PLATFORM=Both -DLINPHONESDK_VERSION="$V" -DPython3_EXECUTABLE="$T/venv/bin/python"
 nice -n 10 cmake --build "$B"
 
 [ "$(cat "$B/linphone-sdk-swift-ios/VERSION")" = "$V" ] || { echo "El paquete no dice la versión $V" >&2; exit 3; }
+"$DIR/comprueba-ios-minimo.sh" "$B/linphone-sdk-swift-ios" "$MIN_IOS"
 ZIP=$B/linphone-sdk-swift-ios-$V.zip
 rm -f "$ZIP"
 (cd "$B" && zip -qr -X "$ZIP" linphone-sdk-swift-ios)

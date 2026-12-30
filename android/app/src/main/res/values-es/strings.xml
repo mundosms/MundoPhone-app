@@ -887,6 +887,8 @@
     <string name="calls_paused_count_label">%s llamadas en pausa</string>
     <string name="calls_list_dialog_merge_into_conference_title">¿Fusionar las llamadas en una conferencia?</string>
     <string name="calls_list_dialog_merge_into_conference_label">Crear conferencia</string>
+    <string name="call_bluetooth_mic_silent_toast">El Bluetooth no recoge tu voz: la llamada pasa al teléfono</string>
+    <string name="call_bluetooth_mic_silent_speaker_toast">El Bluetooth no recoge tu voz: la llamada pasa al altavoz</string>
     <string name="call_audio_record_permission_not_granted_toast">¡Permiso para grabar audio denegado!</string>
     <string name="call_camera_permission_not_granted_toast">¡Permiso para usar la cámara denegado!</string>
     <string name="call_video_permission_not_granted_toast">Necesitas conceder permiso a la cámara para realizar una videollamada</string>

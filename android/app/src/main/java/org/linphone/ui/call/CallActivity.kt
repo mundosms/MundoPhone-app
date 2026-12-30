@@ -240,6 +240,13 @@ class CallActivity : GenericActivity() {
             }
         }
 
+        coreContext.bluetoothMicFailedEvent.observe(this) {
+            it.consume { speaker ->
+                val message = if (speaker) R.string.call_bluetooth_mic_silent_speaker_toast else R.string.call_bluetooth_mic_silent_toast
+                showRedToast(getString(message), R.drawable.warning_circle)
+            }
+        }
+
         callViewModel.requestRecordAudioPermission.observe(this) {
             it.consume {
                 if (ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECORD_AUDIO)) {
